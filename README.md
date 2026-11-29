@@ -175,7 +175,7 @@ The rules are in `shutcap/locked.py` and `tests/test_locked_mode.py`. The servic
 4. Windows asks for administrator permission one time. It shows "Unknown publisher", because ShutCap is not code-signed. Click **Yes**.
 5. ShutCap starts again in Locked mode. Your schedule and History stay.
 
-ShutCap contacts Gumroad one time, to check the key. It does not check again. A key works on 2 PCs. To move a key to a new PC, reply to your Gumroad receipt.
+ShutCap contacts Gumroad one time, to check the key. It does not check again. A key works on 2 PCs. To move a key to a new PC, write to the contact email in your Gumroad receipt.
 
 ## Settings
 
