@@ -12,6 +12,10 @@ $repo = "ZahinArman/shutcap"
 if (git status --porcelain) { throw "Commit or stash your changes first; releases are built from a clean tree." }
 if (git tag -l "v$Version") { throw "v$Version already exists." }
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI not found. winget install GitHub.cli" }
+# The release notes on the website are written by hand. The script updates only the version and the date.
+if ((Get-Content docs\index.html -Raw) -notmatch [regex]::Escape("What is new in $Version")) {
+    throw "Write the 'What is new in $Version' section in docs\index.html first (and move the old version to 'Earlier versions')."
+}
 
 # 1) Version everywhere it appears (UTF-8 without BOM so non-ASCII text stays intact).
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -24,6 +28,17 @@ function Set-Version($relPath, $pattern, $replacement) {
 }
 Set-Version "shutcap\__init__.py" '__version__ = "[0-9.]+"' "__version__ = `"$Version`""
 Set-Version "install.py" '(?m)^VERSION = "[0-9.]+"' "VERSION = `"$Version`""
+# The website (GitHub Pages from docs\ on main) shows the version and the release date.
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$isoDate = (Get-Date).ToString("yyyy-MM-dd", $inv)
+$longDate = (Get-Date).ToString("d MMMM yyyy", $inv)
+$dot = [char]0xB7   # the middle dot in the footer; kept out of this file so the encoding never matters
+Set-Version "docs\index.html" '"softwareVersion": "[0-9.]+"' "`"softwareVersion`": `"$Version`""
+Set-Version "docs\index.html" '"datePublished": "[0-9-]+"' "`"datePublished`": `"$isoDate`""
+Set-Version "docs\index.html" '"dateModified": "[0-9-]+"' "`"dateModified`": `"$isoDate`""
+Set-Version "docs\index.html" '<span class="ver num">[0-9.]+</span>' "<span class=`"ver num`">$Version</span>"
+Set-Version "docs\index.html" "ShutCap [0-9.]+ $dot Released [^<]+? $dot" "ShutCap $Version $dot Released $longDate $dot"
+Set-Version "docs\llms.txt" 'Current version: [0-9.]+ \([^)]+\)\.' "Current version: $Version ($longDate)."
 
 # 2) Build environment: a private venv with the packages from requirements.txt (incl. PyInstaller).
 $venvPy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
@@ -36,7 +51,7 @@ if ($LASTEXITCODE -ne 0) { throw "pip install failed." }
 
 # 3) Tests, then the installer.
 & $venvPy tests\run_all_tests.py
-if ($LASTEXITCODE -ne 0) { git checkout -- shutcap\__init__.py install.py; throw "Tests failed. Nothing was committed or pushed." }
+if ($LASTEXITCODE -ne 0) { git checkout -- shutcap\__init__.py install.py docs\index.html docs\llms.txt; throw "Tests failed. Nothing was committed or pushed." }
 $setup = Join-Path $PSScriptRoot "dist\ShutCap-Setup.exe"
 Remove-Item $setup -ErrorAction SilentlyContinue
 $env:PY = $venvPy
