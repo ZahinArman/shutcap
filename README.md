@@ -20,6 +20,7 @@ ShutCap is a gentle nudge, not a lock. It never locks you out of your PC.
 - [Daily use](#daily-use)
 - [The curfew](#the-curfew)
 - [Safety rules](#safety-rules)
+- [Locked mode](#locked-mode)
 - [Settings](#settings)
 - [Notifications](#notifications)
 - [Uninstall](#uninstall)
@@ -139,7 +140,7 @@ If Windows refuses the shutdown command, ShutCap shows "The PC did not turn off"
 
 ## Safety rules
 
-ShutCap follows these rules. The code in `shutcap/scheduler.py` and the test file `tests/test_no_lockout.py` enforce them.
+The free app follows these rules. The code in `shutcap/scheduler.py` and the test file `tests/test_no_lockout.py` enforce them. [Locked mode](#locked-mode) changes some of them.
 
 - ShutCap enforces the turn-off at most once each night.
 - If the PC starts, restarts, or wakes from sleep after the curfew started, ShutCap does nothing that night. It shows no curfew, no countdown, and no warning.
@@ -148,6 +149,33 @@ ShutCap follows these rules. The code in `shutcap/scheduler.py` and the test fil
 - ShutCap shows no old pop-ups the next morning.
 - An alert never repeats after a restart. If several alerts are late at the same time, ShutCap shows only the most recent alert.
 - When the night window ends, ShutCap closes unfinished nights without a message.
+
+## Locked mode
+
+Locked mode is the paid part of ShutCap ($15, one time, 2 PCs, 14-day refund). The free app is a nudge. Locked mode is a lock: the only way out of tonight is an emergency, with a reason.
+
+[Get Locked mode on Gumroad](https://jahinarman.gumroad.com/l/apnxz).
+
+In Locked mode:
+
+- A Windows service runs ShutCap. You cannot quit it. An administrator cannot stop, change, or delete the service. If its process stops, Windows starts it again in 1 second.
+- If the PC starts or wakes during the night, ShutCap gives you 10 minutes. Then it turns off the PC again. The night lasts until 6 hours after the turn-off time.
+- **Cancel shutdown** is not available. The emergency cancel is the only way out. The reason must have 20 characters or more.
+- A later time or Practice mode starts on the night after next. An earlier time starts now. Settings shows the change under **Saved for later**.
+- ShutCap ignores changes to the Windows clock during the night.
+- To turn off Locked mode, open Settings and click **Turn off Locked mode**. It turns off 24 hours later, and never during a night. Until then, you can click **Keep it on**.
+
+The rules are in `shutcap/locked.py` and `tests/test_locked_mode.py`. The service that enforces them is closed source.
+
+### Turn on Locked mode
+
+1. Copy the licence key from your Gumroad receipt.
+2. Open ShutCap. Open **Settings**.
+3. In **Locked mode**, paste the key. Click **Turn on**.
+4. Windows asks for administrator permission one time. It shows "Unknown publisher", because ShutCap is not code-signed. Click **Yes**.
+5. ShutCap starts again in Locked mode. Your schedule and History stay.
+
+ShutCap contacts Gumroad one time, to check the key. It does not check again. A key works on 2 PCs. To move a key to a new PC, reply to your Gumroad receipt.
 
 ## Settings
 
@@ -159,7 +187,7 @@ In Settings you can:
 - Turn sound on or off.
 - Set up phone alerts.
 - Turn practice mode on or off. Before practice mode goes off, ShutCap asks you to confirm.
-- Turn **Start with Windows** on or off.
+- Turn **Start with Windows** on or off. (In Locked mode, the service starts ShutCap, so this setting is not shown.)
 - Show a test warning or the curfew window. The test does not change tonight.
 
 ## Notifications
@@ -189,6 +217,8 @@ ShutCap keeps its files in `%LOCALAPPDATA%\ShutCap`:
 - `app.log` is the application log.
 
 ## Uninstall
+
+If Locked mode is on, turn it off first (see [Locked mode](#locked-mode)). The uninstaller stops until Locked mode is off.
 
 Use one of these methods:
 
@@ -333,8 +363,13 @@ Application files in `shutcap/`:
 - `notifications.py` sends toast, sound, and push alerts.
 - `autostart.py` sets the start at sign-in.
 - `single_instance.py` allows only one running copy.
-- `time_provider.py` gives the real clock or the fast test clock.
+- `time_provider.py` gives the real clock, the fast test clock, or the Locked mode clock that ignores clock changes.
 - `logger.py` writes the app log and the audit log.
+- `core.py` holds the app services without a user interface.
+- `locked.py` has the Locked mode rules.
+- `remote.py` connects the tray app to the Locked mode service through a named pipe.
+- `elevate.py` asks Windows for administrator permission to turn on Locked mode.
+- `upsell.py` decides when the free app shows the next-day Locked mode card.
 
 User interface files in `shutcap/ui/`:
 
@@ -348,9 +383,11 @@ User interface files in `shutcap/ui/`:
 
 ## Limitations
 
-- ShutCap uses the Windows clock. If you change the clock, the schedule can move.
+- ShutCap uses the Windows clock. If you change the clock, the schedule can move. (Locked mode ignores clock changes during the night.)
 - An app with unsaved work can delay the shutdown, because ShutCap does not use `/f`.
-- ShutCap is a self-discipline tool. It cannot stop the power button. It cannot stop a person who closes the app.
+- ShutCap is a self-discipline tool. It cannot stop the power button. The free app cannot stop a person who closes it.
+- Locked mode stops the easy ways out. An expert with administrator rights can take ownership of the ShutCap files and remove it.
+- Windows does not run ShutCap in Safe Mode.
 - Group policy can block the shutdown command.
 
 ## License
