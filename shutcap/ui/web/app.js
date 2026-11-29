@@ -247,7 +247,7 @@ function renderHome() {
       cap = "Off in"; hero = clock(s.pending_left); sub = "Save your work.";
       progress = s.pending_total ? s.pending_left / s.pending_total : 0;
       if (s.pending_left <= 60) cls = "urgent";
-      action = `<button class="link danger" id="act-cancel">Cancel shutdown</button>`;
+      if (!s.locked) action = `<button class="link danger" id="act-cancel">Cancel shutdown</button>`;
       break;
     case "off":
       hero = "Off"; word = true; cls = "off"; progress = 1;
@@ -293,10 +293,24 @@ function fillSettings() {
   $("ntfy-topic").value = S.settings.ntfy_topic || "";
   $("ntfy-row").classList.toggle("show", !!S.settings.ntfy_enabled);
   $("ver").textContent = `ShutCap ${S.version}`;
+  $("autostart-row").hidden = !!S.locked;  // the service starts ShutCap
+  $("locked-row").classList.toggle("button", !S.locked);
+  $("locked-chev").style.display = S.locked ? "none" : "";  // SVG has no .hidden
+  if (S.locked) $("key-msg-row").hidden = true;
+  $("locked-label").firstChild.textContent = S.locked ? "Locked mode is on" : "Locked mode";
+  $("pending-row").hidden = !S.pending_note;
+  $("key-row").hidden = !!S.locked || !S.can_activate;
+  $("unlock-row").hidden = !S.locked || !!S.unlock_due;
+  $("unlock-due-row").hidden = !S.locked || !S.unlock_due;
+  $("unlock-due").textContent = S.unlock_due || "";
+  $("pending-note").textContent = S.pending_note || "";
+}
+function afterSave(r) {
+  if (r && r.parked) toast("This change starts tomorrow night.");
 }
 async function saveTimes() {
   const t = await checkRows($("set-rows"));
-  if (t) { await api.save_times(t); await refresh(); }
+  if (t) { const r = await api.save_times(t); await refresh(); afterSave(r); if (r && r.parked) fillSettings(); }
 }
 function initSettings() {
   document.querySelectorAll("[data-set]").forEach(inp => inp.addEventListener("change", async () => {
@@ -307,7 +321,9 @@ function initSettings() {
       if (!ok) return;
       inp.checked = false;
     }
-    await api.save_setting(key, inp.checked);
+    const r = await api.save_setting(key, inp.checked);
+    afterSave(r);
+    if (r && r.parked) { await refresh(); fillSettings(); return; }
     if (key === "ntfy_enabled") $("ntfy-row").classList.toggle("show", inp.checked);
     await refresh();
   }));
@@ -316,6 +332,22 @@ function initSettings() {
     const t = await api.schedule_for(readRows($("set-rows")).times?.shutdown_time || S.times.shutdown_time);
     await api.save_times(t); await refresh(); fillSettings();
   };
+  $("locked-row").onclick = () => { if (!S.locked) api.open_locked_page(); };
+  const keyMsg = text => { $("key-msg").textContent = text || ""; $("key-msg-row").hidden = !text; };
+  $("key-go").onclick = async () => {
+    const key = $("key-input").value.trim();
+    if (!key) return keyMsg("Enter your licence key.");
+    $("key-go").disabled = true; keyMsg("Waiting for Windows…");
+    const r = await api.activate(key);
+    $("key-go").disabled = false;
+    keyMsg(r.ok ? "Locked mode is on. ShutCap restarts now." : r.message);
+  };
+  $("unlock-row").onclick = async () => {
+    if (await sheet({ title: "Turn off Locked mode?", body: "It turns off 24 hours from now, and never during a night.", ok: "Turn off in 24 hours", cancel: "Keep it on" })) {
+      await api.request_unlock(); await refresh(); fillSettings();
+    }
+  };
+  $("unlock-cancel").onclick = async () => { await api.cancel_unlock(); await refresh(); fillSettings(); };
   $("try-warning").onclick = () => api.test_warning();
   $("try-curfew").onclick = () => api.preview_curfew();
 }

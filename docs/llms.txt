@@ -13,11 +13,13 @@
 - Install: download `ShutCap-Setup.exe` (46 MB). The installer is not code-signed, so SmartScreen may warn: More info → Run anyway.
 - Uninstall: Settings > Apps > Installed apps > ShutCap > Uninstall.
 - Earlier name: versions 1.x were called OFFLINE 11.
+- Locked mode (paid, $15 one time, 2 PCs, 14-day refund, sold on Gumroad): ShutCap runs as a Windows service that the user, or an administrator, cannot stop or remove. A restart during the night gives 10 minutes, then the PC turns off again. The only way out of a night is the emergency cancel with a reason of 20+ characters. A later time or Practice mode starts on the night after next. Turning Locked mode off takes 24 hours. Activation contacts Gumroad once to check the key.
 
 ## Links
 
 - [Website and release notes](https://zahinarman.github.io/shutcap/)
 - [Download the latest installer](https://github.com/ZahinArman/shutcap/releases/latest/download/ShutCap-Setup.exe)
+- [Locked mode](https://zahinarman.github.io/shutcap/#locked-mode)
 - [Source code and full README](https://github.com/ZahinArman/shutcap)
 - [All releases](https://github.com/ZahinArman/shutcap/releases)
 - [Launch film, 47 s (MP4)](https://zahinarman.github.io/shutcap/media/shutcap-launch.mp4)

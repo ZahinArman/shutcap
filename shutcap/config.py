@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -75,6 +75,9 @@ class Config:
     ntfy_topic: str = ""                   # ntfy topic name (e.g. shutcap_my_secret_code)
     ntfy_server: str = "https://ntfy.sh"   # ntfy server URL
     setup_complete: bool = False           # First-run setup finished
+    locked_mode: bool = False              # Premium: only an emergency ends tonight (see shutcap/locked.py)
+    pending_changes: Dict[str, Any] = field(default_factory=dict)  # Locked mode: weakening changes parked for later
+    unlock_requested_at: Optional[str] = None  # Locked mode: when "turn off" or uninstall was requested
 
     @staticmethod
     def schedule_for_shutdown(shutdown_hhmm: str) -> Dict[str, str]:

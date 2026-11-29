@@ -12,12 +12,14 @@ window, success has no message, and errors show next to the field.
 from __future__ import annotations
 
 import ctypes
+import json
 import logging
 import os
 import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from ctypes import wintypes
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -25,14 +27,28 @@ from typing import Any, Callable, Dict, Optional
 
 import webview
 
-from shutcap import __version__
+from shutcap import __version__, locked
 from shutcap.autostart import disable_autostart, enable_autostart, is_autostart_enabled
-from shutcap.config import MILESTONES, Config, ConfigManager, ScheduleError
-from shutcap.logger import AuditLogger
-from shutcap.notifications import NotificationManager
-from shutcap.scheduler import Scheduler
-from shutcap.state import CurfewStatus, StateManager
-from shutcap.time_provider import TimeProvider
+from shutcap.config import Config, ScheduleError
+from shutcap.core import TIME_FIELDS, Core
+from shutcap.state import CurfewStatus
+from shutcap.elevate import quote, run_elevated
+from shutcap.remote import RemoteCore, RemoteError
+from shutcap.upsell import URL as UPSELL_URL
+
+SERVICE_EXE = "ShutCapService.exe"
+SERVICE_GONE_AFTER = 20  # seconds; a killed service is back within about 2
+
+
+def _unlock_text(due: Optional[str]) -> Optional[str]:
+    """'Tue 14:05' for a pending Locked mode turn-off."""
+    return datetime.fromisoformat(due).strftime("%a %H:%M") if due else None
+
+
+def service_exe() -> Optional[Path]:
+    """ShutCapService.exe ships beside ShutCap.exe in the installer build only."""
+    exe = Path(sys.executable).parent / SERVICE_EXE
+    return exe if getattr(sys, "frozen", False) and exe.exists() else None
 
 
 def web_dir() -> Path:
@@ -44,17 +60,6 @@ def web_dir() -> Path:
 WEB = web_dir()
 ICON_ICO = WEB.parent.parent.parent / "assets" / "icon.ico" if not getattr(sys, "frozen", False) else \
     Path(getattr(sys, "_MEIPASS", "")) / "assets" / "icon.ico"
-
-LABELS: Dict[str, str] = {
-    "warning_1_time": "First warning",
-    "warning_2_time": "Last warning",
-    "curfew_time": "Curfew",
-    "grace_reminder_1_time": "Reminder",
-    "grace_reminder_2_time": "Reminder",
-    "final_warning_time": "Last minute",
-    "shutdown_time": "Off",
-}
-TIME_FIELDS = [field for _, field, _ in MILESTONES]
 
 EVENT_NAMES: Dict[str, str] = {
     "WARNING_1": "First warning",
@@ -72,6 +77,10 @@ EVENT_NAMES: Dict[str, str] = {
     "CURFEW_REARMED": "Curfew back on",
     "SESSION_MISSED": "Missed: the PC was off",
     "SESSION_SKIPPED": "Skipped: the PC started after curfew",
+    "LOCKED_RELAPSE": "PC came on: new countdown",
+    "CLOCK_CHANGE_IGNORED": "Clock change ignored",
+    "SETTINGS_PARKED": "Change saved for later",
+    "SETTINGS_APPLIED": "Saved change applied",
 }
 HIDDEN_EVENTS = {"STARTUP", "APP_EXIT"}
 
@@ -122,63 +131,20 @@ def _bg() -> str:
         return "#FAF9F5"
 
 
+def _idle_seconds() -> float:
+    """Seconds since the last keyboard or mouse input."""
+    class LASTINPUTINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+    try:
+        info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+        ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
+        return (ctypes.windll.kernel32.GetTickCount() - info.dwTime) / 1000.0
+    except Exception:
+        return 0.0
+
+
 def _bg_surface() -> str:
     return "#FFFFFF" if _bg() == "#FAF9F5" else "#2A2927"
-
-
-# --- Shared services -------------------------------------------------------------------
-
-class Core:
-    """Holds the app services and the lock that keeps the tick thread and the UI in step."""
-
-    def __init__(self, config_mgr: ConfigManager, state_mgr: StateManager, scheduler: Scheduler,
-                 audit_logger: AuditLogger, time_provider: TimeProvider,
-                 notifications: Optional[NotificationManager], simulated: bool) -> None:
-        self.config_mgr = config_mgr
-        self.state_mgr = state_mgr
-        self.scheduler = scheduler
-        self.audit = audit_logger
-        self.clock = time_provider
-        self.notifications = notifications
-        self.simulated = simulated
-        self.lock = threading.RLock()
-
-    @property
-    def config(self) -> Config:
-        return self.config_mgr.config
-
-    def apply_config(self, new_config: Config) -> None:
-        self.config_mgr.save(new_config)
-        self.scheduler.config = new_config
-        self.scheduler.shutdown_mgr.dry_run = new_config.dry_run
-        if self.notifications:
-            self.notifications.update_config(new_config)
-
-    def check_times(self, times: Dict[str, str], lock_off: bool = False) -> Dict[str, Any]:
-        """Validates the schedule. Errors name one field so the UI can mark that row."""
-        merged = self.config.to_dict()
-        for f in TIME_FIELDS:
-            if f not in times:
-                continue
-            try:
-                Config.parse_time_str(times[f])
-            except (ValueError, TypeError):
-                return {"ok": False, "field": f, "message": "Use HH:MM."}
-            merged[f] = times[f]
-        cfg = Config.from_dict(merged)
-        offsets = cfg.milestone_offsets()
-        for (_, label_a, off_a), (_, label_b, off_b) in zip(offsets, offsets[1:]):
-            if off_a >= off_b:
-                field_a = TIME_FIELDS[[o[1] for o in offsets].index(label_a)]
-                field_b = TIME_FIELDS[[o[1] for o in offsets].index(label_b)]
-                if lock_off and field_b == "shutdown_time":
-                    return {"ok": False, "field": field_a, "message": "Must be before Off."}
-                return {"ok": False, "field": field_b, "message": f"Must be after {LABELS[field_a].lower()}."}
-        return {"ok": True, "config": cfg}
-
-    def shutdown_dt(self, now: datetime) -> datetime:
-        curfew = self.scheduler.next_curfew_dt(now)
-        return curfew + timedelta(minutes=self.config.minutes_between("curfew", "shutdown"))
 
 
 # --- Main window API (called from app.js) ----------------------------------------------
@@ -232,6 +198,10 @@ class AppApi:
                     "autostart": cfg.autostart if core.simulated else is_autostart_enabled(),
                 },
                 "open_view": open_view,
+                "locked": cfg.locked_mode,
+                "pending_note": core.pending_note(),
+                "can_activate": service_exe() is not None,
+                "unlock_due": _unlock_text(getattr(core, "unlock_due", None)),
             }
 
     def schedule_for(self, hhmm: str) -> Dict[str, str]:
@@ -273,7 +243,7 @@ class AppApi:
         with core.lock:
             res = core.check_times(times)
             if res["ok"]:
-                core.apply_config(res["config"])
+                res["parked"] = core.apply_config(res["config"])
             res.pop("config", None)
             return res
 
@@ -284,14 +254,18 @@ class AppApi:
         with core.lock:
             data = core.config.to_dict()
             data[key] = value if key == "ntfy_topic" else bool(value)
+            if key == "autostart" and core.config.locked_mode:
+                return {"ok": False}  # the service starts ShutCap; there is nothing to turn off
             if key == "autostart" and not core.simulated:
                 (enable_autostart if value else disable_autostart)()
-            core.apply_config(Config.from_dict(data))
-        return {"ok": True}
+            parked = core.apply_config(Config.from_dict(data))
+        return {"ok": True, "parked": parked}
 
     def cancel_shutdown(self) -> None:
         with self._core.lock:
-            self._core.scheduler.cancel_pending_shutdown(reason="Cancelled in the app")
+            self._core.record_dodge("cancel")
+            if not self._core.scheduler.cancel_pending_shutdown(reason="Cancelled in the app"):
+                return  # Locked mode: only an emergency ends tonight
         self._ui.alerts.close()
 
     def rearm(self) -> None:
@@ -350,6 +324,49 @@ class AppApi:
     def clear_history(self) -> None:
         self._core.audit.clear()
 
+    def activate(self, key: str) -> Dict[str, Any]:
+        """Turns Locked mode on: one UAC prompt, then the service takes over this app."""
+        exe = service_exe()
+        if exe is None:
+            return {"ok": False, "message": "Install ShutCap from the website to use Locked mode."}
+        key = (key or "").strip()
+        if not key or '"' in key:
+            return {"ok": False, "message": "Enter your licence key."}
+        data = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ShutCap"
+        result = data / "activation.json"
+        result.unlink(missing_ok=True)
+        params = " ".join(["activate", "--key", quote(key), "--from", quote(str(exe.parent)),
+                           "--data", quote(str(data)), "--result", quote(str(result))])
+        try:
+            code = run_elevated(str(exe), params)
+        except OSError as e:
+            logging.error(f"Activation could not start: {e}")
+            return {"ok": False, "message": "Windows could not start the setup. Try again."}
+        if code is None:
+            return {"ok": False, "message": "Click Yes when Windows asks. ShutCap needs it once."}
+        try:
+            answer = json.loads(result.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            answer = {"ok": False, "message": "Something went wrong. Try again."}
+        finally:
+            result.unlink(missing_ok=True)
+        if answer.get("ok"):
+            threading.Timer(1.5, self._ui.restart, args=(None,)).start()
+        return answer
+
+    def request_unlock(self) -> Dict[str, Any]:
+        core = self._core
+        if not isinstance(core, RemoteCore):
+            return {"ok": False}
+        return {"ok": True, "due": _unlock_text(core.request_unlock())}
+
+    def cancel_unlock(self) -> None:
+        if isinstance(self._core, RemoteCore):
+            self._core.cancel_unlock()
+
+    def open_locked_page(self) -> None:
+        webbrowser.open(UPSELL_URL)
+
     def test_warning(self) -> None:
         self._ui.alerts.warning_for("warning_1", test=True)
 
@@ -392,6 +409,12 @@ class AlertApi:
 
     def retry_shutdown(self) -> None:
         self._ctl.retry_shutdown()
+
+    def upsell_open(self) -> None:
+        self._ctl.upsell_answer(True)
+
+    def upsell_later(self) -> None:
+        self._ctl.upsell_answer(False)
 
 
 class AlertController:
@@ -499,6 +522,7 @@ class AlertController:
         cfg = core.config
         data["shutdown_time"] = cfg.shutdown_time
         data["practice"] = cfg.dry_run
+        data["min_reason"] = locked.MIN_EMERGENCY_REASON if cfg.locked_mode else 1
         data["pending_total"] = cfg.minutes_between("curfew", "shutdown") * 60
         if self.mode == "pill":
             if self.preview:
@@ -517,16 +541,32 @@ class AlertController:
         body = f"Curfew at {cfg.curfew_time}." if key == "warning_1" else "Save your work."
         self.show_warning(f"{mins} {unit} left", body, level=level, test=test)
 
-    def show_warning(self, title: str, body: str, level: str = "", auto_close: int = 30, test: bool = False) -> None:
+    def show_warning(self, title: str, body: str, level: str = "", auto_close: int = 30, test: bool = False,
+                     upsell: bool = False) -> bool:
         with self._lock:
             if self.mode in ("curfew", "emergency", "pill", "failed") and not self.preview:
-                return  # never cover a more important alert
+                return False  # never cover a more important alert
             self.preview = False
-            self.data = {"title": title, "body": body, "level": level, "auto_close": auto_close, "test": test}
+            self.data = {"title": title, "body": body, "level": level, "auto_close": auto_close, "test": test,
+                         "upsell": upsell}
             self._open("warning")
             self._close_timer = threading.Timer(auto_close, self._auto_close)
             self._close_timer.daemon = True
             self._close_timer.start()
+            return True
+
+    def show_upsell(self, title: str) -> bool:
+        """The next-day Locked mode card: the warning card with two buttons."""
+        return self.show_warning(title, "", upsell=True)
+
+    def upsell_answer(self, keep_on: bool) -> None:
+        upsell = self.core.upsell
+        if upsell:
+            if keep_on:
+                webbrowser.open(UPSELL_URL)
+            else:
+                upsell.not_now()
+        self.close()
 
     def _auto_close(self) -> None:
         with self._lock:
@@ -582,19 +622,14 @@ class AlertController:
             return
         if not self.preview:
             with self.core.lock:
-                self.core.scheduler.user_declares_emergency(reason.strip())
+                if not self.core.scheduler.user_declares_emergency(reason.strip()):
+                    return  # Locked mode: the reason is too short
         self.preview = False
         self.close()
 
     def retry_shutdown(self) -> None:
-        core = self.core
-        with core.lock:
-            ok, msg = core.scheduler.shutdown_mgr.execute_shutdown(
-                comment="ShutCap: curfew shutdown. Save your work.", grace_seconds=core.config.shutdown_grace_seconds)
-            core.audit.log("SHUTDOWN_COMPLETED" if ok else "SHUTDOWN_FAILED",
-                           f"Retry: {msg}", dt=core.clock.now())
-            if ok:
-                core.state_mgr.mark_shutdown_completed(core.clock.now())
+        with self.core.lock:
+            ok = self.core.retry_shutdown()
         if ok:
             self.close()
 
@@ -621,6 +656,9 @@ class WebUI:
         self.open_view: Optional[str] = None
         self.alerts = AlertController(core)
         self._running = True
+        self._last_loop: Optional[datetime] = None
+        self._active_since: Optional[datetime] = None
+        self.restart_requested = False
         hidden = start_hidden and core.config.setup_complete
         self.main = webview.create_window(
             "ShutCap", url=str(WEB / "app.html"), js_api=AppApi(self),
@@ -695,18 +733,51 @@ class WebUI:
             pass
 
     # -- loop --
+    def _maybe_upsell(self, now: datetime) -> None:
+        """Free app: the next-day Locked mode card, once the user has settled in."""
+        core = self.core
+        if self._last_loop is None or self._active_since is None or now - self._last_loop > timedelta(seconds=60):
+            self._active_since = now  # first loop, or the PC just woke up
+        self._last_loop = now
+        up = core.upsell
+        if not up or core.config.locked_mode or not core.config.setup_complete:
+            return
+        if up.due(now, self._active_since, core.scheduler.is_in_window(now)) and _idle_seconds() < 60:
+            if self.alerts.show_upsell(up.title()):
+                up.shown(now)
+
     def _tick_loop(self) -> None:
         core = self.core
+        lost_since: Optional[float] = None  # Locked mode: when the service stopped answering
         while self._running:
             try:
                 with core.lock:
                     if core.config.setup_complete or core.simulated:
+                        core.apply_due_changes()
                         core.scheduler.tick()
-                    status = core.scheduler.tonight_status(core.clock.now())
+                    now = core.clock.now()
+                    status = core.scheduler.tonight_status(now)
+                lost_since = None
                 self.alerts.sync(status)
+                self._maybe_upsell(now)
+            except RemoteError as e:
+                if lost_since is None:
+                    lost_since = time.monotonic()
+                    logging.warning(f"No answer from the ShutCap service: {e}")
+                if time.monotonic() - lost_since >= SERVICE_GONE_AFTER:
+                    # The service is gone for good (Locked mode turned off): start again as the free app.
+                    logging.info("The ShutCap service is gone. Restarting as the free app.")
+                    enable_autostart()
+                    self.restart(None)
+                    return
             except Exception as e:
                 logging.error(f"Tick failed: {e}", exc_info=True)
             time.sleep(1.0)
+
+    def restart(self, _unused: Any) -> None:
+        """Closes this copy; main() then starts a fresh one."""
+        self.restart_requested = True
+        self.quit()
 
     def run(self) -> None:
         def started() -> None:

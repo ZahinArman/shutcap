@@ -20,7 +20,9 @@ ShutCap turns the PC off once each night at a time the user picks. It warns 45 a
 
 ## Positioning
 
-A nudge, never a lockout. It acts once per night, has an emergency cancel that writes a reason to a log, and never forces apps closed (`shutdown /s /t 60`, no `/f`). No account, no telemetry, no cloud.
+Free ShutCap is a nudge, never a lockout. It acts once per night, has an emergency cancel that writes a reason to a log, and never forces apps closed (`shutdown /s /t 60`, no `/f`). No account, no telemetry, no cloud.
+
+Locked mode (Premium, $15 one time) is a lock, never a lockout: ShutCap stays on, and the only way out of tonight is an emergency with a reason of 20+ characters. The emergency cancel always works.
 
 ## Capabilities and Constraints
 
@@ -28,6 +30,8 @@ A nudge, never a lockout. It acts once per night, has an emergency cancel that w
 - Needs Microsoft Edge WebView2 (included in Windows 11). No admin rights.
 - Named OFFLINE 11 before v2.0.0. Users of the old app must uninstall it first.
 - Optional phone push via ntfy.sh (opt-in).
+- Locked mode: sold on Gumroad (2 PCs per key, 14-day refund). Activation asks for admin once and contacts Gumroad once, then never again. A SYSTEM service enforces it; its code is in a private repo. It cannot stop an expert who takes ownership of its files, or Safe Mode.
+- The free app shows one next-day card after the user quits or cancels at night ("You quit at 23:41 last night."), at most weekly, never after 3 "Not now".
 
 ## Brand Commitments
 

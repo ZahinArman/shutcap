@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -29,7 +29,10 @@ from shutcap.single_instance import SingleInstance, listen_for_show, signal_runn
 from shutcap.state import CurfewStatus, StateManager
 from shutcap.time_provider import RealTimeProvider, TimeProvider, VirtualTimeProvider
 from shutcap.ui.tray import SystemTray
-from shutcap.ui.webapp import Core, WebUI
+from shutcap.core import Core
+from shutcap.remote import RemoteCore, service_running
+from shutcap.ui.webapp import WebUI
+from shutcap.upsell import Upsell
 
 
 def parse_args() -> argparse.Namespace:
@@ -112,59 +115,13 @@ def main() -> None:
         sys.exit(0)
 
     try:
-        # 3. Load Configuration
-        config_mgr = ConfigManager()
-        if args.dry_run:
-            config_mgr.config.dry_run = True
-        elif args.live:
-            config_mgr.config.dry_run = False
+        locked_client = not simulated and service_running()
+        core = connect_service() if locked_client else build_local_core(args, simulated)
 
-        # 4. Clock and Time Provider
-        time_provider: TimeProvider
-        if args.test_mode:
-            config_mgr.config.dry_run = True  # never shut down for real in test mode
-            time_provider = make_test_clock(config_mgr.config, datetime.now().astimezone())
-            logging.info("SAFE TEST MODE: replaying your schedule in about 60 seconds.")
-        elif args.accelerated > 0:
-            time_provider = VirtualTimeProvider(acceleration_factor=args.accelerated, running=True)
-        else:
-            time_provider = RealTimeProvider()
-
-        # 5. Core Services
-        # Simulated clocks use a throwaway state/audit folder so they can never affect the real night.
-        if simulated:
-            sim_dir = Path(tempfile.mkdtemp(prefix="shutcap_sim_"))
-            audit_logger = AuditLogger(log_path=sim_dir / "audit.log")
-            state_mgr = StateManager(state_file=sim_dir / "state.json")
-        else:
-            audit_logger = AuditLogger()
-            state_mgr = StateManager()
-        shutdown_mgr = ShutdownManager(dry_run=config_mgr.config.dry_run)
-        notifications = NotificationManager(config_mgr.config)
-
-        # Log startup
-        audit_logger.log(
-            "STARTUP",
-            f"ShutCap v{__version__} started.",
-            {"dry_run": config_mgr.config.dry_run, "curfew": config_mgr.config.curfew_time},
-            dt=time_provider.now(),
-        )
-
-        scheduler = Scheduler(
-            config=config_mgr.config,
-            state_mgr=state_mgr,
-            time_provider=time_provider,
-            audit_logger=audit_logger,
-            shutdown_mgr=shutdown_mgr,
-            detect_resume=not simulated,
-        )
-
-        # 6. User interface (pywebview) and tray
-        core = Core(config_mgr, state_mgr, scheduler, audit_logger, time_provider, notifications, simulated)
-
+        # User interface (pywebview) and tray
         def _status_text() -> str:
-            cfg = config_mgr.config
-            status = scheduler.tonight_status(time_provider.now())
+            cfg = core.config
+            status = core.scheduler.tonight_status(core.clock.now())
             if status in (CurfewStatus.EMERGENCY_EXCEPTION, CurfewStatus.SHUTDOWN_CANCELLED,
                           CurfewStatus.SKIPPED, CurfewStatus.MISSED):
                 return "Off tonight"
@@ -172,7 +129,9 @@ def main() -> None:
             return f"{text} · Practice" if cfg.dry_run else text
 
         def _quit() -> None:
-            audit_logger.log("APP_EXIT", "ShutCap was closed from the tray menu.", dt=time_provider.now())
+            with core.lock:
+                core.record_dodge("quit")
+            core.audit.log("APP_EXIT", "ShutCap was closed from the tray menu.", dt=core.clock.now())
             ui.quit()
 
         tray = SystemTray(
@@ -180,19 +139,84 @@ def main() -> None:
             on_open=lambda: ui.show_main(),
             on_settings=lambda: ui.show_main("settings"),
             on_history=lambda: ui.show_main("history"),
-            on_quit=_quit,
+            on_quit=None if locked_client else _quit,  # Locked mode: the service would start it again
         )
         ui = WebUI(core, start_hidden=args.minimized, on_quit=lambda: None)
         if not simulated:
             listen_for_show(lambda: ui.show_main())
         tray.start()
         ui.run()
+        if ui.restart_requested:
+            relaunch()
 
     finally:
         logging.info("ShutCap shutting down cleanly.")
         if "tray" in locals():
             tray.stop()
         single_instance.release()
+
+
+def connect_service() -> Core:
+    """Locked mode: the service owns the schedule; this app is its window."""
+    logging.info("Locked mode: connecting to the ShutCap service.")
+    core = RemoteCore()
+    core.notifications = NotificationManager(core.config)
+    return core
+
+
+def relaunch() -> None:
+    """Starts a fresh copy (after Locked mode turned on or off)."""
+    exe = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "shutcap.main"]
+    subprocess.Popen(exe + ["--minimized"], close_fds=True)
+
+
+def build_local_core(args: argparse.Namespace, simulated: bool) -> Core:
+    """The free app: everything runs in this process."""
+    config_mgr = ConfigManager()
+    if args.dry_run:
+        config_mgr.config.dry_run = True
+    elif args.live:
+        config_mgr.config.dry_run = False
+
+    time_provider: TimeProvider
+    if args.test_mode:
+        config_mgr.config.dry_run = True  # never shut down for real in test mode
+        time_provider = make_test_clock(config_mgr.config, datetime.now().astimezone())
+        logging.info("SAFE TEST MODE: replaying your schedule in about 60 seconds.")
+    elif args.accelerated > 0:
+        time_provider = VirtualTimeProvider(acceleration_factor=args.accelerated, running=True)
+    else:
+        time_provider = RealTimeProvider()
+
+    # Simulated clocks use a throwaway state/audit folder so they can never affect the real night.
+    if simulated:
+        sim_dir = Path(tempfile.mkdtemp(prefix="shutcap_sim_"))
+        audit_logger = AuditLogger(log_path=sim_dir / "audit.log")
+        state_mgr = StateManager(state_file=sim_dir / "state.json")
+        upsell = Upsell(sim_dir / "upsell.json")
+    else:
+        audit_logger = AuditLogger()
+        state_mgr = StateManager()
+        upsell = Upsell()
+    shutdown_mgr = ShutdownManager(dry_run=config_mgr.config.dry_run)
+    notifications = NotificationManager(config_mgr.config)
+
+    audit_logger.log(
+        "STARTUP",
+        f"ShutCap v{__version__} started.",
+        {"dry_run": config_mgr.config.dry_run, "curfew": config_mgr.config.curfew_time},
+        dt=time_provider.now(),
+    )
+
+    scheduler = Scheduler(
+        config=config_mgr.config,
+        state_mgr=state_mgr,
+        time_provider=time_provider,
+        audit_logger=audit_logger,
+        shutdown_mgr=shutdown_mgr,
+        detect_resume=not simulated,
+    )
+    return Core(config_mgr, state_mgr, scheduler, audit_logger, time_provider, notifications, simulated, upsell)
 
 
 if __name__ == "__main__":

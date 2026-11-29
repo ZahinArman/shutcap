@@ -49,12 +49,15 @@
       "isAccessibleForFree": true,
       "image": "https://zahinarman.github.io/shutcap/media/icon.png",
       "screenshot": "https://zahinarman.github.io/shutcap/media/shutcap-launch-poster.jpg",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "offers": [
+        { "@type": "Offer", "name": "ShutCap", "price": "0", "priceCurrency": "USD" },
+        { "@type": "Offer", "name": "Locked mode", "price": "15", "priceCurrency": "USD", "url": "https://jahinarman.gumroad.com/l/apnxz" }
+      ],
       "sameAs": ["https://github.com/ZahinArman/shutcap"],
       "dateModified": "2026-11-28",
       "author": { "@id": "https://zahinarman.github.io/shutcap/#author" },
       "publisher": { "@id": "https://zahinarman.github.io/shutcap/#author" },
-      "featureList": ["Daily shutdown at a time you choose", "Warnings 45 and 25 minutes before", "Curfew window and countdown", "Emergency cancel with a written reason", "Shuts down at most once each night", "Practice mode", "Follows Windows light and dark mode"],
+      "featureList": ["Daily shutdown at a time you choose", "Warnings 45 and 25 minutes before", "Curfew window and countdown", "Emergency cancel with a written reason", "Shuts down at most once each night", "Practice mode", "Follows Windows light and dark mode", "Optional Locked mode: hard to stop, and an emergency is the only way out"],
       "subjectOf": [{ "@id": "https://zahinarman.github.io/shutcap/#film" }, { "@id": "https://zahinarman.github.io/shutcap/#faq" }]
     },
     {
@@ -102,7 +105,7 @@
           "name": "Can I cancel tonight's shutdown?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. In the curfew window, click I have an emergency, write a reason, and click Cancel tonight's shutdown. ShutCap cancels tonight only and writes the reason to History. You can also click Cancel shutdown in the ShutCap window."
+            "text": "Yes. In the curfew window, click I have an emergency, write a reason, and click Cancel tonight's shutdown. ShutCap cancels tonight only and writes the reason to History. In the free app, you can also click Cancel shutdown in the ShutCap window. In Locked mode, the emergency is the only way, and the reason needs 20 characters or more."
           }
         },
         {
@@ -110,7 +113,7 @@
           "name": "Will ShutCap lock me out of my PC?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. ShutCap turns off the PC one time each night at most. If you turn the PC on again after the curfew starts, ShutCap does nothing more that night."
+            "text": "No. The emergency cancel always works. In the free app, ShutCap turns off the PC one time each night at most, and if you turn the PC on again after the curfew starts, it does nothing more that night. In Locked mode, a restart during the night gives you 10 minutes, then ShutCap turns off the PC again, until you use the emergency cancel."
           }
         },
         {
@@ -118,7 +121,7 @@
           "name": "Is ShutCap free, and does it collect data?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "ShutCap is free and open source, with the MIT licence. It has no account, no telemetry, and no cloud service. Phone alerts through ntfy.sh are optional and off by default."
+            "text": "ShutCap is free and open source, with the MIT licence. It has no account, no telemetry, and no cloud service. Phone alerts through ntfy.sh are optional and off by default. Locked mode costs $15, one time. To check the key, ShutCap contacts Gumroad one time."
           }
         },
         {
@@ -287,7 +290,7 @@
   summary svg { width: 18px; height: 18px; color: var(--ink-3); transition: transform .3s var(--ease); }
   details[open] summary svg { transform: rotate(180deg); }
   .fold { padding: 0 0 24px; color: var(--ink-2); }
-  .fold ul { padding-left: 1.2em; display: grid; gap: 8px; }
+  .fold ul, .fold ol { padding-left: 1.2em; display: grid; gap: 8px; }
   .fold li::marker { color: var(--ink-3); }
   .fold h3 { font-size: 1rem; font-weight: 600; color: var(--ink); margin: 20px 0 8px; }
   .fold h3:first-child { margin-top: 0; }
@@ -456,6 +459,67 @@
       </div>
     </section>
 
+    <section id="locked-mode" aria-labelledby="h-locked">
+      <h2 id="h-locked">Locked mode</h2>
+      <p class="lead">Free ShutCap is a nudge. Locked mode is a lock: ShutCap stays on, and the only way out of tonight is an emergency, with a reason.</p>
+      <ul class="new" style="margin-top:24px">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <p><strong>It stays on.</strong> You cannot quit ShutCap. An administrator cannot stop it, change it, or delete it. If its process stops, Windows starts it again in 1 second.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+          <p><strong>A restart does not help.</strong> If the PC starts during the night, ShutCap gives you 10 minutes. Then it turns off the PC again.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <p><strong>Changes wait.</strong> A later time or Practice mode starts on the night after next. An earlier time starts now. ShutCap ignores clock changes during the night.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <p><strong>One honest way out.</strong> Write a reason of 20 characters or more. ShutCap cancels tonight and writes the reason to History.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <p><strong>Leaving takes a day.</strong> To turn off Locked mode, ask in Settings. It turns off 24 hours later, and never during a night.</p>
+        </li>
+      </ul>
+      <div class="act" style="margin-top:28px">
+        <a class="btn" href="https://jahinarman.gumroad.com/l/apnxz">Get Locked mode</a>
+        <p class="meta"><span class="num">$15</span><span>One time</span><span>2 PCs</span><span>14-day refund</span></p>
+      </div>
+
+      <div class="folds">
+        <details>
+          <summary>Turn on Locked mode
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="fold">
+            <ol>
+              <li>Copy the licence key from your Gumroad receipt.</li>
+              <li>Open ShutCap. Open <kbd>Settings</kbd>.</li>
+              <li>In <kbd>Locked mode</kbd>, paste the key. Click <kbd>Turn on</kbd>.</li>
+              <li>Windows asks for permission one time. It shows "Unknown publisher", because ShutCap is not code-signed. Click <kbd>Yes</kbd>.</li>
+              <li>ShutCap starts again in Locked mode. Your schedule and History stay.</li>
+            </ol>
+            <p style="margin-top:16px">ShutCap contacts Gumroad one time, to check the key. It does not check again.</p>
+          </div>
+        </details>
+        <details>
+          <summary>What Locked mode cannot stop
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="fold">
+            <ul>
+              <li>Locked mode stops the easy ways out. An expert with administrator rights can take ownership of the ShutCap files and remove it.</li>
+              <li>Windows does not run ShutCap in Safe Mode.</li>
+              <li>The emergency cancel always works. Locked mode never locks you out of your PC.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </section>
+
     <section aria-labelledby="h-faq">
       <h2 id="h-faq">Questions</h2>
       <div class="faq">
@@ -481,19 +545,19 @@
           <summary><h3>Can I cancel tonight&#x27;s shutdown?</h3>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
-          <div class="fold"><p>Yes. In the curfew window, click I have an emergency, write a reason, and click Cancel tonight&#x27;s shutdown. ShutCap cancels tonight only and writes the reason to History. You can also click Cancel shutdown in the ShutCap window.</p></div>
+          <div class="fold"><p>Yes. In the curfew window, click I have an emergency, write a reason, and click Cancel tonight&#x27;s shutdown. ShutCap cancels tonight only and writes the reason to History. In the free app, you can also click Cancel shutdown in the ShutCap window. In Locked mode, the emergency is the only way, and the reason needs 20 characters or more.</p></div>
         </details>
         <details>
           <summary><h3>Will ShutCap lock me out of my PC?</h3>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
-          <div class="fold"><p>No. ShutCap turns off the PC one time each night at most. If you turn the PC on again after the curfew starts, ShutCap does nothing more that night.</p></div>
+          <div class="fold"><p>No. The emergency cancel always works. In the free app, ShutCap turns off the PC one time each night at most, and if you turn the PC on again after the curfew starts, it does nothing more that night. In Locked mode, a restart during the night gives you 10 minutes, then ShutCap turns off the PC again, until you use the emergency cancel.</p></div>
         </details>
         <details>
           <summary><h3>Is ShutCap free, and does it collect data?</h3>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
-          <div class="fold"><p>ShutCap is free and open source, with the MIT licence. It has no account, no telemetry, and no cloud service. Phone alerts through ntfy.sh are optional and off by default.</p></div>
+          <div class="fold"><p>ShutCap is free and open source, with the MIT licence. It has no account, no telemetry, and no cloud service. Phone alerts through ntfy.sh are optional and off by default. Locked mode costs $15, one time. To check the key, ShutCap contacts Gumroad one time.</p></div>
         </details>
         <details>
           <summary><h3>What do I need to run ShutCap?</h3>

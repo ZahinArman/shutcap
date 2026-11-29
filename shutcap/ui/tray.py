@@ -30,7 +30,7 @@ class SystemTray:
         on_open: Callable[[], None],
         on_settings: Callable[[], None],
         on_history: Callable[[], None],
-        on_quit: Callable[[], None],
+        on_quit: Optional[Callable[[], None]],
         icon_path: Optional[Path] = None,
     ) -> None:
         self.status_text = status_text
@@ -49,7 +49,8 @@ class SystemTray:
             MenuItem("Settings", lambda: self.on_settings()),
             MenuItem("History", lambda: self.on_history()),
             Menu.SEPARATOR,
-            MenuItem("Quit ShutCap", lambda: self.on_quit()),
+            MenuItem("Quit ShutCap", lambda: self.on_quit and self.on_quit(),
+                     visible=lambda _item: self.on_quit is not None),
         )
 
     def start(self) -> None:

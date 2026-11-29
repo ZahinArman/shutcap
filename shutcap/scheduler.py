@@ -9,13 +9,18 @@ Rules (in priority order):
 3. Alerts are never replayed: fired milestones are persisted, and when several milestones
    are overdue at once (e.g. app started late) only the most recent one is shown.
 4. Outside tonight's window nothing happens, and any unfinished session is closed quietly.
+
+Locked mode (Premium, rules in shutcap/locked.py) replaces rule 2: a boot or wake inside a
+protected night starts a short countdown instead, and only an emergency ends the night.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from datetime import tzinfo as tzinfo_t
 from typing import Callable, Dict, Optional, Tuple
 
+from shutcap import locked
 from shutcap.config import MILESTONES, Config
 from shutcap.logger import AuditLogger
 from shutcap.shutdown import ShutdownManager
@@ -62,18 +67,18 @@ class Scheduler:
 
     # --- Schedule geometry ---------------------------------------------------------------
 
-    def session_times(self, session_date: str) -> Dict[str, datetime]:
+    def session_times(self, session_date: str, tzinfo: Optional[tzinfo_t] = None) -> Dict[str, datetime]:
         """Absolute datetime of every milestone in a session (handles schedules crossing midnight)."""
         start = datetime.combine(
             date.fromisoformat(session_date),
             self.config.get_time_obj("warning_1_time"),
-            tzinfo=self.time_provider.now().tzinfo,
+            tzinfo=tzinfo if tzinfo is not None else self.time_provider.now().tzinfo,
         )
         return {key: start + timedelta(minutes=off) for key, _, off in self.config.milestone_offsets()}
 
     def current_session(self, now: datetime) -> Tuple[str, Dict[str, datetime]]:
         session_date = StateManager.get_session_date_for_time(now, self.config.get_time_obj("warning_1_time"))
-        return session_date, self.session_times(session_date)
+        return session_date, self.session_times(session_date, now.tzinfo)
 
     def is_in_window(self, now: datetime) -> bool:
         """True between tonight's First Warning and shortly after its Shutdown time."""
@@ -87,12 +92,23 @@ class Scheduler:
         if now < times["curfew"] and tonight_open:
             return times["curfew"]
         tomorrow = (date.fromisoformat(session_date) + timedelta(days=1)).isoformat()
-        return self.session_times(tomorrow)["curfew"]
+        return self.session_times(tomorrow, now.tzinfo)["curfew"]
+
+    def protected_until(self, times: Dict[str, datetime]) -> datetime:
+        """Locked mode: end of the protected night."""
+        return times["shutdown"] + locked.PROTECTED_AFTER_OFF
+
+    def in_protected_night(self, now: datetime) -> bool:
+        """Locked mode: True from tonight's curfew until the protected night ends."""
+        if not self.config.locked_mode:
+            return False
+        _, times = self.current_session(now)
+        return times["curfew"] <= now < self.protected_until(times)
 
     def tonight_status(self, now: datetime) -> CurfewStatus:
         """Status to display: tonight's session status inside the window, NORMAL outside it."""
         session_date, _ = self.current_session(now)
-        if self.is_in_window(now) and self.state_mgr.has_session(session_date):
+        if (self.is_in_window(now) or self.in_protected_night(now)) and self.state_mgr.has_session(session_date):
             return self.state_mgr.get_status()
         return CurfewStatus.NORMAL
 
@@ -104,6 +120,9 @@ class Scheduler:
         prev, self._last_tick = self._last_tick, now
         session_date, times = self.current_session(now)
         sm = self.state_mgr
+
+        if self.config.locked_mode and self._locked_tick(now, prev, session_date, times):
+            return
 
         # Outside tonight's window: close any unfinished session silently and do nothing.
         if now >= times["shutdown"] + SHUTDOWN_TOLERANCE:
@@ -126,6 +145,7 @@ class Scheduler:
             else:
                 resumed = now - prev > RESUME_GAP  # PC slept/hibernated while the app was running
             if resumed and now >= times["curfew"]:
+                # (Locked mode never gets here: _locked_tick handles a boot or wake after curfew.)
                 sm.resolve(CurfewStatus.SKIPPED, now)
                 self.audit_logger.log(
                     "SESSION_SKIPPED",
@@ -155,12 +175,71 @@ class Scheduler:
                     curfew_started_now = True
             elif key == "shutdown":
                 if sm.get_status() == CurfewStatus.SHUTDOWN_PENDING:
-                    self._trigger_shutdown(now)
+                    # A longer Locked-mode countdown (after a reboot) fires from _locked_tick instead.
+                    if not sm.get_remaining_seconds_until_shutdown(now):
+                        self._trigger_shutdown(now)
                 elif not sm.record.is_resolved():
                     sm.resolve(CurfewStatus.MISSED, now)
                     self._state_changed(CurfewStatus.MISSED)
             elif not stale and not curfew_started_now and sm.get_status() == CurfewStatus.SHUTDOWN_PENDING:
                 self._fire_reminder(key, now, times)
+
+    def _resumed(self, now: datetime, prev: Optional[datetime]) -> bool:
+        """True if the PC was off, asleep or restarted since the last tick."""
+        if not self.detect_resume:
+            return False
+        if prev is None:
+            last_seen = self.state_mgr.last_seen()
+            return last_seen is None or now - last_seen > RESUME_GAP
+        return now - prev > RESUME_GAP
+
+    def _locked_tick(self, now: datetime, prev: Optional[datetime], session_date: str,
+                     times: Dict[str, datetime]) -> bool:
+        """
+        Locked mode, from curfew until the protected night ends. Returns True if it handled the tick.
+        Before curfew, and while tonight's normal countdown runs, the normal rules apply.
+        """
+        until = self.protected_until(times)
+        if not (times["curfew"] <= now < until):
+            return False
+        sm = self.state_mgr
+        fresh = not sm.has_session(session_date)
+        resumed = True if fresh else self._resumed(now, prev)
+        if fresh:
+            sm.start_session(session_date, now)
+        status = sm.get_status()
+        if status == CurfewStatus.EMERGENCY_EXCEPTION:
+            sm.heartbeat(now)
+            return True
+
+        if resumed:
+            # A boot or wake does not end the night. Give a short countdown, then turn off again.
+            off = max(now + locked.RELAPSE_COUNTDOWN, times["shutdown"])
+            for key in MILESTONE_KEYS:
+                if key != "shutdown" or times[key] <= now:
+                    sm.mark_fired(key, now)  # the countdown pill is the only timer now
+            sm.accept_curfew(scheduled_shutdown_dt=off, current_dt=now)
+            sm.heartbeat(now)
+            self.audit_logger.log(
+                "LOCKED_RELAPSE",
+                "The PC came on during a protected night. A new countdown started.",
+                {"scheduled_shutdown": off.isoformat()},
+                dt=now,
+            )
+            if self.on_curfew_start:
+                self.on_curfew_start()
+            self._state_changed(CurfewStatus.SHUTDOWN_PENDING)
+            return True
+
+        sm.heartbeat(now)
+        if status == CurfewStatus.SHUTDOWN_PENDING:
+            left = sm.get_remaining_seconds_until_shutdown(now)
+            if left is not None and left <= 0:
+                self._trigger_shutdown(now)
+                return True
+        # Inside tonight's normal window the milestones still run (reminders, Off).
+        # After it, a protected night is never closed as "missed".
+        return now >= times["shutdown"] + SHUTDOWN_TOLERANCE
 
     def _state_changed(self, status: CurfewStatus) -> None:
         if self.on_state_change:
@@ -230,14 +309,21 @@ class Scheduler:
         now = self.time_provider.now()
         self.audit_logger.log("CURFEW_ACCEPTED", "User confirmed NO EMERGENCY. Countdown running.", dt=now)
 
-    def user_declares_emergency(self, reason: str) -> None:
+    def user_declares_emergency(self, reason: str) -> bool:
+        """Ends tonight. In Locked mode the reason must be long enough; returns False if it is not."""
+        if self.config.locked_mode and not locked.reason_ok(reason):
+            return False
         now = self.time_provider.now()
         self.state_mgr.grant_emergency(reason=reason, current_dt=now)
         self.audit_logger.log("EMERGENCY_GRANTED", f"Emergency exception granted: {reason}", {"reason": reason}, dt=now)
         self.shutdown_mgr.cancel_shutdown()
         self._state_changed(CurfewStatus.EMERGENCY_EXCEPTION)
+        return True
 
     def cancel_pending_shutdown(self, reason: str = "User manual abort") -> bool:
+        """The no-reason cancel. Locked mode does not have it: only an emergency ends tonight."""
+        if self.config.locked_mode:
+            return False
         now = self.time_provider.now()
         success, msg = self.shutdown_mgr.cancel_shutdown()
         self.state_mgr.cancel_pending_shutdown(current_dt=now)
