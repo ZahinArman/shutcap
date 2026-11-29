@@ -168,7 +168,17 @@
     <div class="section-h">General</div>
     <div class="group">
       <label class="row"><span class="label">Practice mode<small>Warnings only. The PC stays on.</small></span><span class="switch"><input type="checkbox" data-set="dry_run" id="set-practice"><span></span></span></label>
-      <label class="row"><span class="label">Start with Windows</span><span class="switch"><input type="checkbox" data-set="autostart"><span></span></span></label>
+      <label class="row" id="autostart-row"><span class="label">Start with Windows</span><span class="switch"><input type="checkbox" data-set="autostart"><span></span></span></label>
+    </div>
+
+    <div class="section-h">Locked mode</div>
+    <div class="group">
+      <div class="row button" id="locked-row"><span class="label" id="locked-label">Locked mode<small id="locked-sub">ShutCap stays on. Only an emergency ends the night.</small></span><svg class="chev" id="locked-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg></div>
+      <div class="row" id="key-row" hidden><input class="field" style="flex:1" id="key-input" placeholder="Licence key" spellcheck="false" autocomplete="off"><button class="btn" id="key-go">Turn on</button></div>
+      <div class="row" id="key-msg-row" hidden><span class="label"><small id="key-msg"></small></span></div>
+      <div class="row button" id="unlock-row" hidden><span class="label">Turn off Locked mode<small>Takes 24 hours. Never during a night.</small></span></div>
+      <div class="row" id="unlock-due-row" hidden><span class="label">Turns off <span id="unlock-due"></span></span><button class="link" id="unlock-cancel">Keep it on</button></div>
+      <div class="row" id="pending-row" hidden><span class="label">Saved for later<small id="pending-note"></small></span></div>
     </div>
 
     <div class="section-h">Try it</div>

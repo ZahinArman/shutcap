@@ -160,14 +160,31 @@ def perform_uninstall(keep_data: bool = False) -> None:
         remove_dir(install_dir)
 
 
+LOCKED_MESSAGE = "Locked mode is on. In ShutCap Settings, click Turn off Locked mode. It takes 24 hours."
+
+
+def locked_mode_on() -> bool:
+    """True while the Locked mode service is installed. Uninstall waits for its 24-hour turn-off."""
+    try:
+        r = subprocess.run(["sc.exe", "query", "ShutCap"], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode == 0
+    except OSError:
+        return False
+
+
 def main() -> None:
     if "--silent" in sys.argv:
+        if locked_mode_on():
+            sys.exit(1)
         perform_uninstall()
         sys.exit(0)
 
     from shutcap.ui.setup_window import SetupApi, run_setup_window
 
     def worker(keep_data: bool) -> dict:
+        if locked_mode_on():
+            raise RuntimeError(LOCKED_MESSAGE)  # shown on the "failed" screen
         perform_uninstall(keep_data=keep_data)
         return {"stage": "done"}
 

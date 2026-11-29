@@ -25,6 +25,9 @@ function render() {
       $("w-title").textContent = A.title;
       $("w-title").classList.toggle("big", A.level === "critical");
       $("w-body").textContent = A.body || "";
+      $("w-body").hidden = !A.body;
+      $("w-ok").hidden = !!A.upsell;
+      $("w-later").hidden = $("w-keep").hidden = !A.upsell;
       $("w-badge").hidden = !A.test;
       if (timerAnim) timerAnim.cancel();
       timerAnim = $("w-timer").animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { duration: A.auto_close * 1000, easing: "linear", fill: "forwards" });
@@ -36,6 +39,7 @@ function render() {
     if (A.mode === "emergency") {
       $("e-badge").hidden = !A.preview;
       $("e-reason").value = ""; $("e-ok").disabled = true;
+      $("e-reason").placeholder = A.min_reason > 1 ? `Reason (at least ${A.min_reason} characters)` : "Reason";
       setTimeout(() => $("e-reason").focus(), 50);
     }
   }
@@ -65,7 +69,9 @@ function init() {
   $("c-emergency").onclick = () => api.to_emergency();
   $("p-emergency").onclick = () => api.to_emergency();
   $("e-back").onclick = () => api.leave_emergency();
-  $("e-reason").addEventListener("input", e => $("e-ok").disabled = !e.target.value.trim());
+  $("e-reason").addEventListener("input", e => $("e-ok").disabled = e.target.value.trim().length < Math.max(1, A.min_reason || 1));
+  $("w-keep").onclick = () => api.upsell_open();
+  $("w-later").onclick = () => api.upsell_later();
   $("e-ok").onclick = () => api.emergency($("e-reason").value.trim());
   $("f-retry").onclick = () => api.retry_shutdown();
   document.addEventListener("keydown", e => {
