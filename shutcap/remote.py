@@ -360,6 +360,8 @@ class RemoteCore(Core):
         self.upsell = None
         self.lock = threading.RLock()
         self.unlock_due: Optional[str] = None
+        self.service_version: Optional[str] = None   # from the snapshot (3.1+) or a ping (3.0)
+        self.service_update: Optional[Dict[str, Any]] = None  # the service's update state (3.1+)
         self._last_parked = False
         self.scheduler = RemoteScheduler(self)
         self.refresh()
@@ -380,6 +382,16 @@ class RemoteCore(Core):
         self.state_mgr.record = record
         self.clock.offset = offset
         self.unlock_due = snap.get("unlock_due")
+        update = snap.get("update")
+        self.service_update = update if isinstance(update, dict) else None
+        version = snap.get("version")
+        if isinstance(version, str):
+            self.service_version = version
+        elif self.service_version is None:  # a 3.0 service: its snapshot has no version
+            try:
+                self.service_version = str(call("ping", pipe=self.pipe).get("version") or "") or None
+            except RemoteError:
+                pass
         if self.notifications:
             self.notifications.update_config(cfg)
 
@@ -408,3 +420,18 @@ class RemoteCore(Core):
     def cancel_unlock(self) -> None:
         call("cancel_unlock", pipe=self.pipe)
         self.unlock_due = None
+
+    def request_update(self, folder: str) -> Optional[Dict[str, Any]]:
+        """
+        Asks the service to update itself from the signed files in `folder`. Returns its update
+        state, or None if this service cannot update itself (3.0 answers "Unknown request").
+        """
+        try:
+            reply = call("update", pipe=self.pipe, **{"from": folder})
+        except RemoteError as e:
+            if "Unknown request" in str(e):
+                return None
+            raise
+        update = reply.get("update")
+        self.service_update = update if isinstance(update, dict) else None
+        return self.service_update

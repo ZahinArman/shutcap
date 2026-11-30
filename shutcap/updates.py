@@ -1,12 +1,13 @@
 """
-Update check (free app).
+Update check.
 
 One time each day, ShutCap asks GitHub for the tag of the newest release. It sends no data
 about the user: a plain GET with a generic User-Agent. It never downloads or installs anything:
 the user clicks Download, and the browser opens the release page.
 
-Locked mode does not check yet. Its service runs from a protected folder that the normal
-installer cannot update, so telling a Locked user to install a new version would be wrong.
+Locked mode checks too (from the window app, never from the service). Its Download button opens
+the buyer's Gumroad library, where the Locked mode setup is. After that setup runs, the service
+updates itself from the signed files (see shutcap/service_update.py).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from shutcap.config import get_default_data_dir
 
 API_URL = "https://api.github.com/repos/ZahinArman/shutcap/releases/latest"
 DOWNLOAD_URL = "https://github.com/ZahinArman/shutcap/releases/latest"
+LOCKED_DOWNLOAD_URL = "https://app.gumroad.com/library"   # the buyer's purchases, with the Locked setup
 EVERY = timedelta(days=1)            # a normal check
 RETRY = timedelta(hours=1)           # after a failed check (offline, GitHub down)
 FIRST_DELAY = timedelta(minutes=2)   # after the app starts, so startup stays quiet
@@ -39,6 +41,10 @@ def parse_version(text: str) -> Optional[Tuple[int, int, int]]:
 def is_newer(latest: str, current: str = __version__) -> bool:
     a, b = parse_version(latest), parse_version(current)
     return a is not None and b is not None and a > b
+
+
+def download_url(locked: bool) -> str:
+    return LOCKED_DOWNLOAD_URL if locked else DOWNLOAD_URL
 
 
 def fetch_latest(timeout: float = 10.0) -> str:

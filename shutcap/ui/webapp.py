@@ -36,7 +36,8 @@ from shutcap import manifest
 from shutcap.elevate import (STAGE_TAMPERED, first_stage_script, powershell_args, quote, run_elevated,
                              system_dir, system_powershell)
 from shutcap.remote import RemoteCore, RemoteError
-from shutcap.updates import DOWNLOAD_URL, UpdateChecker
+from shutcap.service_update import ServiceUpdate
+from shutcap.updates import UpdateChecker, download_url
 from shutcap.upsell import URL as UPSELL_URL
 
 SERVICE_EXE = "ShutCapService.exe"
@@ -388,7 +389,7 @@ class AppApi:
         return self._ui.check_updates_now()
 
     def open_download(self) -> None:
-        webbrowser.open(DOWNLOAD_URL)
+        webbrowser.open(download_url(self._core.config.locked_mode))
 
     def test_warning(self) -> None:
         self._ui.alerts.warning_for("warning_1", test=True)
@@ -682,10 +683,15 @@ class WebUI:
         self._last_loop: Optional[datetime] = None
         self._active_since: Optional[datetime] = None
         self.restart_requested = False
-        # Free app only: Locked mode has no update path yet (its service is in a protected folder).
+        # The daily check runs in the free app and in Locked mode (the window asks, never the service).
         self.updates: Optional[UpdateChecker] = None
-        if not core.simulated and not core.config.locked_mode and not isinstance(core, RemoteCore):
+        if not core.simulated:
             self.updates = UpdateChecker()
+        # Locked mode: hands newer signed files to the service, and notices when it was updated.
+        self.service_update: Optional[ServiceUpdate] = None
+        if isinstance(core, RemoteCore):
+            frozen = getattr(sys, "frozen", False)
+            self.service_update = ServiceUpdate(Path(sys.executable).parent if frozen else None)
         self._started: Optional[datetime] = None
         self._update_busy = threading.Lock()
         hidden = start_hidden and core.config.setup_complete
@@ -777,8 +783,18 @@ class WebUI:
 
     # -- updates (free app) --
     def update_state(self) -> Dict[str, Any]:
-        up = self.updates
-        return {"supported": up is not None, "available": up.available() if up else None}
+        up, core = self.updates, self.core
+        out: Dict[str, Any] = {"supported": up is not None, "available": up.available() if up else None,
+                               "locked": bool(core.config.locked_mode), "service": None}
+        if self.service_update and isinstance(core, RemoteCore):
+            info = self.service_update.info(core.service_version, core.service_update)
+            if info.get("applies_after"):
+                try:
+                    info["applies_after"] = datetime.fromisoformat(info["applies_after"]).strftime("%a %H:%M")
+                except (TypeError, ValueError):
+                    info["applies_after"] = None
+            out["service"] = info
+        return out
 
     def _run_update_check(self, now: datetime) -> Optional[str]:
         """One check, never two at once. Returns the newer version or None; raises on failure."""
@@ -816,8 +832,25 @@ class WebUI:
         if version and not core.scheduler.is_in_window(now):
             up.notified(version)
             if core.notifications:
-                core.notifications.send_toast(f"ShutCap {version} is available",
-                                              "Open ShutCap. Then open Settings to download it.")
+                where = ("Download it from your Gumroad library." if core.config.locked_mode
+                         else "Open ShutCap. Then open Settings to download it.")
+                core.notifications.send_toast(f"ShutCap {version} is available", where)
+
+    def _maybe_update_service(self) -> bool:
+        """Locked mode: hand a newer signed build to the service. True when this window must
+        restart, because the service was updated under it (its files on disk are new)."""
+        su, core = self.service_update, self.core
+        if not su or not isinstance(core, RemoteCore):
+            return False
+        version = core.service_version
+        if su.should_restart(version):
+            logging.info(f"The ShutCap service is now {version}. Restarting this window into it.")
+            return True
+        try:
+            su.step(version, core.service_update, core.request_update)
+        except RemoteError as e:
+            logging.info(f"Update request failed: {e}")
+        return False
 
     def _tick_loop(self) -> None:
         core = self.core
@@ -840,6 +873,9 @@ class WebUI:
                 self.alerts.sync(status)
                 self._maybe_upsell(now)
                 self._maybe_check_updates(now)
+                if self._maybe_update_service():
+                    self.restart(None)
+                    return
             except RemoteError as e:
                 if lost_since is None:
                     lost_since = time.monotonic()

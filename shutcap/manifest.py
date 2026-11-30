@@ -16,7 +16,7 @@ import hmac
 import json
 import secrets
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple
 
 MANIFEST = "install-manifest.json"
 SIGNATURE = "install-manifest.sig"
@@ -123,44 +123,68 @@ def check_path(rel: str) -> None:
             raise ManifestError(f"Bad path in the manifest: {rel!r}")
 
 
-def parse(data: bytes, signature: bytes, public_key: Optional[Tuple[int, int]] = None,
-          required: Tuple[str, ...] = ()) -> Dict[str, str]:
-    """Checks the signature first, then the content. Returns {relative path: sha256}."""
+class Signed(NamedTuple):
+    """A verified manifest: its version, its files, and the exact bytes that were checked."""
+    version: Optional[str]
+    files: Dict[str, str]
+    data: bytes
+    signature: bytes
+
+
+def parse_signed(data: bytes, signature: bytes, public_key: Optional[Tuple[int, int]] = None,
+                 required: Tuple[str, ...] = ()) -> Signed:
+    """Checks the signature first, then the content."""
     if not verify(data, signature, public_key):
         raise ManifestError("The manifest signature is not valid.")
     try:
         doc = json.loads(data.decode("utf-8"))
         files = doc["files"]
-    except (ValueError, KeyError, TypeError) as e:
+        version = doc.get("version")
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise ManifestError(f"The manifest cannot be read ({e!r}).") from e
     if not isinstance(files, dict) or not files:
         raise ManifestError("The manifest lists no files.")
+    if version is not None and not isinstance(version, str):
+        raise ManifestError("Bad version in the manifest.")
     seen = set()
     for rel, digest in files.items():
         check_path(rel)
         if not (isinstance(digest, str) and len(digest) == 64
                 and all(c in "0123456789abcdef" for c in digest)):
             raise ManifestError(f"Bad hash in the manifest for {rel!r}.")
-        if rel.lower() in seen:
+        if rel.lower() in seen or rel.lower() in (MANIFEST, SIGNATURE):
             raise ManifestError(f"Duplicate path in the manifest: {rel!r}")
         seen.add(rel.lower())
     for name in required:
         if name not in files:
             raise ManifestError(f"{name} is not in the manifest.")
-    return dict(files)
+    return Signed(version, dict(files), data, signature)
+
+
+def parse(data: bytes, signature: bytes, public_key: Optional[Tuple[int, int]] = None,
+          required: Tuple[str, ...] = ()) -> Dict[str, str]:
+    """Checks the signature first, then the content. Returns {relative path: sha256}."""
+    return parse_signed(data, signature, public_key, required).files
+
+
+def load_signed(folder: Path, public_key: Optional[Tuple[int, int]] = None,
+                required: Tuple[str, ...] = ()) -> Signed:
+    """Reads the manifest and its signature from `folder` once, and checks them."""
+    try:
+        with open(folder / MANIFEST, "rb") as f:
+            data = f.read(_MAX_MANIFEST + 1)
+        signature = (folder / SIGNATURE).read_bytes()[:4096]
+    except OSError as e:
+        raise ManifestError(f"The manifest is missing ({e}).") from e
+    if len(data) > _MAX_MANIFEST:
+        raise ManifestError("The manifest is too large.")
+    return parse_signed(data, signature, public_key, required)
 
 
 def load(folder: Path, public_key: Optional[Tuple[int, int]] = None,
          required: Tuple[str, ...] = ()) -> Dict[str, str]:
     """Reads the manifest and its signature from `folder` once, and checks them."""
-    try:
-        data = (folder / MANIFEST).read_bytes()
-        signature = (folder / SIGNATURE).read_bytes()
-    except OSError as e:
-        raise ManifestError(f"The manifest is missing ({e}).") from e
-    if len(data) > _MAX_MANIFEST:
-        raise ManifestError("The manifest is too large.")
-    return parse(data, signature, public_key, required)
+    return load_signed(folder, public_key, required).files
 
 
 def make(folder: Path, version: Optional[str] = None) -> bytes:

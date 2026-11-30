@@ -119,3 +119,28 @@ def unlock_allowed(config: Config, now: datetime, in_protected_night: bool) -> b
 
 def reason_ok(reason: str) -> bool:
     return len(reason.strip()) >= MIN_EMERGENCY_REASON
+
+
+# A Locked mode update (the service swaps in a newer signed build and restarts) happens only
+# during the day: never in a protected night, never in tonight's window, and not in the hour
+# before tonight's First Warning.
+UPDATE_MARGIN = timedelta(hours=1)
+
+
+def update_allowed(scheduler: Any, now: datetime) -> bool:
+    """True when the service may restart itself into a newer version now."""
+    if scheduler.in_protected_night(now) or scheduler.is_in_window(now):
+        return False
+    session_date, _ = scheduler.current_session(now)
+    tomorrow = (date.fromisoformat(session_date) + timedelta(days=1)).isoformat()
+    return now < scheduler.session_times(tomorrow, now.tzinfo)["warning_1"] - UPDATE_MARGIN
+
+
+def update_allowed_from(scheduler: Any, now: datetime, step: timedelta = timedelta(minutes=5)) -> Optional[datetime]:
+    """The first moment (to `step`) from `now` on when an update may happen, within two days."""
+    t = now
+    for _ in range(int(timedelta(days=2) / step)):
+        if update_allowed(scheduler, t):
+            return t
+        t += step
+    return None

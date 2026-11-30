@@ -315,8 +315,16 @@ function fillUpdates(note) {
   $("upd-section").hidden = !u.supported;
   const newer = u.available;
   $("upd-label").firstChild.textContent = newer ? `ShutCap ${newer} is available` : `ShutCap ${S.version}`;
-  $("upd-sub").textContent = note || (newer ? `You have ${S.version}.` : "");
+  $("upd-sub").textContent = note || serviceNote(u.service) || (newer ? `You have ${S.version}.` : "");
   $("upd-go").textContent = newer ? "Download" : "Check now";
+}
+function serviceNote(sv) {
+  // Locked mode: the service updates itself from the newer setup, during the day.
+  if (!sv) return "";
+  if (sv.pending) return `ShutCap ${sv.pending} is ready. It installs itself ${sv.applies_after ? "on " + sv.applies_after : "during the day"}.`;
+  if (sv.unsupported) return "Locked mode cannot update itself in this version. Write to the contact email in your Gumroad receipt.";
+  if (sv.behind) return `Locked mode runs ShutCap ${sv.behind}. Install ${sv.behind} from your Gumroad library.`;
+  return "";
 }
 function afterSave(r) {
   if (r && r.parked) toast("This change starts tomorrow night.");

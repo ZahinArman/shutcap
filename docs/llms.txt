@@ -8,7 +8,7 @@
 - Emergency cancel: in the curfew window, "I have an emergency" → write a reason → "Cancel tonight's shutdown". Tonight only; the reason is saved to History.
 - No lockout: it shuts down at most once per night. If the PC is turned on again after the curfew starts, ShutCap does nothing more that night.
 - Practice mode is on at first: warnings show, but the PC stays on until the user turns Practice mode off in Settings.
-- Privacy: no account, no telemetry, no cloud service. Optional phone alerts via ntfy.sh, off by default. The free app asks the GitHub API for the newest release tag once a day (no personal data; Settings > Updates turns it off) and shows a Download link; it never installs anything itself. Locked mode does not check yet.
+- Privacy: no account, no telemetry, no cloud service. Optional phone alerts via ntfy.sh, off by default. ShutCap asks the GitHub API for the newest release tag once a day (no personal data; Settings > Updates turns it off) and shows a Download link; it never downloads anything itself. In Locked mode the link opens the Gumroad library; after the new setup runs, the Locked mode service updates itself during the day.
 - Requirements: Windows 10 or 11 with Microsoft Edge WebView2 (included in Windows 11). No administrator rights.
 - Install: download `ShutCap-Setup.exe` (46 MB). The installer is not code-signed, so SmartScreen may warn: More info → Run anyway.
 - Uninstall: Settings > Apps > Installed apps > ShutCap > Uninstall.

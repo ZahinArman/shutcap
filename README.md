@@ -46,7 +46,9 @@ ShutCap does not use `/f`. Windows does not force apps to close.
 
 ShutCap has no telemetry, no accounts, and no cloud service.
 
-One time each day, the free app asks GitHub for the newest version number. It sends no personal data. If a newer version is available, Windows shows one notification, and Settings shows a **Download** button. ShutCap never installs an update by itself. To check at any time, open **Settings** and click **Check now**. To stop the daily check, turn off **Check each day**.
+One time each day, ShutCap asks GitHub for the newest version number. It sends no personal data. If a newer version is available, Windows shows one notification, and Settings shows a **Download** button. ShutCap never downloads an update by itself. To check at any time, open **Settings** and click **Check now**. To stop the daily check, turn off **Check each day**.
+
+In Locked mode, **Download** opens your Gumroad library. Run the new setup from there. The Locked mode service then updates itself from the new files during the day, never at night, and keeps your schedule and settings.
 
 ## Install
 
@@ -345,6 +347,7 @@ The test files are:
 - `tests/test_locked_mode.py` checks the Locked mode rules.
 - `tests/test_upsell.py` checks the next-day card.
 - `tests/test_updates.py` checks the daily update check.
+- `tests/test_service_update.py` checks how the window hands a Locked mode update to the service.
 - `tests/test_config_load.py` checks that a damaged settings file keeps Locked mode on.
 - `tests/test_derive_schedule.py` checks the evening times that setup makes.
 
@@ -379,6 +382,7 @@ Application files in `shutcap/`:
 - `manifest.py` checks the signed list of program files (`install-manifest.json`). Locked mode copies only those files into Program Files.
 - `upsell.py` decides when the free app shows the next-day Locked mode card.
 - `updates.py` asks GitHub for the newest version one time each day.
+- `service_update.py` tells the Locked mode service where a newer signed version is, and restarts the window after the service updated.
 
 User interface files in `shutcap/ui/`:
 
