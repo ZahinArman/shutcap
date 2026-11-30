@@ -176,6 +176,13 @@ def relaunch() -> None:
 def build_local_core(args: argparse.Namespace, simulated: bool) -> Core:
     """The free app: everything runs in this process."""
     config_mgr = ConfigManager()
+    # Simulated clocks use a throwaway folder so they can never affect the real night. The
+    # settings start as a copy of the real ones; a save in the test window stays in the copy.
+    sim_dir = Path(tempfile.mkdtemp(prefix="shutcap_sim_")) if simulated else None
+    if sim_dir:
+        real = config_mgr.config
+        config_mgr = ConfigManager(sim_dir / "config.json")
+        config_mgr.config = Config.from_dict(real.to_dict())
     if args.dry_run:
         config_mgr.config.dry_run = True
     elif args.live:
@@ -191,9 +198,7 @@ def build_local_core(args: argparse.Namespace, simulated: bool) -> Core:
     else:
         time_provider = RealTimeProvider()
 
-    # Simulated clocks use a throwaway state/audit folder so they can never affect the real night.
-    if simulated:
-        sim_dir = Path(tempfile.mkdtemp(prefix="shutcap_sim_"))
+    if sim_dir:
         audit_logger = AuditLogger(log_path=sim_dir / "audit.log")
         state_mgr = StateManager(state_file=sim_dir / "state.json")
         upsell = Upsell(sim_dir / "upsell.json")

@@ -7,12 +7,15 @@ from __future__ import annotations
 import logging
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
 import pystray
 from PIL import Image
 from pystray import Menu, MenuItem
+
+STATUS_EVERY = 5.0  # seconds between looks at the status line
 
 
 def _icon_path() -> Path:
@@ -40,6 +43,7 @@ class SystemTray:
         self.on_quit = on_quit
         self._image = Image.open(icon_path or _icon_path())
         self._icon: Optional[pystray.Icon] = None
+        self._last_status: Optional[str] = None
 
     def _menu(self) -> Menu:
         return Menu(
@@ -63,6 +67,28 @@ class SystemTray:
                 logging.error(f"System tray icon error: {e}")
 
         threading.Thread(target=_run, daemon=True, name="shutcap-tray").start()
+        threading.Thread(target=self._watch_status, daemon=True, name="shutcap-tray-status").start()
+
+    def _watch_status(self) -> None:
+        # pystray builds the Windows menu once; the status line changes only on update_menu().
+        while self._icon is not None:
+            self.poll_status()
+            time.sleep(STATUS_EVERY)
+
+    def poll_status(self) -> bool:
+        """Redraws the menu if the status text changed. True if it did."""
+        try:
+            text = self.status_text()
+        except Exception:
+            return False
+        if self._last_status is None:  # the menu was just built with this text
+            self._last_status = text
+            return False
+        if text == self._last_status:
+            return False
+        self._last_status = text
+        self.refresh()
+        return True
 
     def refresh(self) -> None:
         if self._icon is not None:
