@@ -39,7 +39,7 @@ Set-Version "docs\index.html" '"dateModified": "[0-9-]+"' "`"dateModified`": `"$
 Set-Version "docs\index.html" '<span class="ver num">[0-9.]+</span>' "<span class=`"ver num`">$Version</span>"
 Set-Version "docs\index.html" "ShutCap [0-9.]+ $dot Released [^<]+? $dot" "ShutCap $Version $dot Released $longDate $dot"
 Set-Version "docs\sitemap.xml" '<lastmod>[0-9-]+</lastmod>' "<lastmod>$isoDate</lastmod>"
-Set-Version "docs\llms.txt" 'Current version:[0-9.]+ \([^)]+\)\.' "Current version: $Version ($longDate)."
+Set-Version "docs\llms.txt" 'Current version: [0-9.]+ \([^)]+\)\.' "Current version: $Version ($longDate)."
 
 # 2) Build environment: a private venv with the packages from requirements.txt (incl. PyInstaller).
 $venvPy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
