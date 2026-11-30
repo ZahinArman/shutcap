@@ -389,19 +389,19 @@
     </section>
 
     <section aria-labelledby="h-new">
-      <h2 id="h-new">What is new in 3.0.0</h2>
+      <h2 id="h-new">What is new in 3.0.1</h2>
       <ul class="new">
         <li>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          <p><strong>Locked mode.</strong> An optional paid add-on. ShutCap stays on, and only an emergency ends the night. <a href="#locked-mode">Read about Locked mode</a>.</p>
+          <p><strong>Locked mode is stronger.</strong> Only an emergency with a reason ends the night. If the shutdown is stopped, a new 10-minute countdown starts. Before Locked mode turns on, ShutCap checks each of its files.</p>
         </li>
         <li>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg>
-          <p><strong>A card the next day.</strong> If you quit ShutCap, cancel without a reason, or make the curfew weaker during the night, ShutCap shows one short card the next day. It shows one time each week at most. After 3 clicks on <kbd>Not now</kbd>, it does not show again. An emergency never causes the card.</p>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
+          <p><strong>A more reliable shutdown.</strong> If another program holds the ShutCap state file for a moment, the shutdown still occurs.</p>
         </li>
         <li>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-          <p><strong>The free app does not change.</strong> It is still a nudge. You can quit it at any time, and it never locks you out.</p>
+          <p><strong>Fixes.</strong> The uninstaller removes ShutCap when your user name has a space. History shows each emergency reason as plain text. An earlier time replaces a later time that waits for a future night.</p>
         </li>
       </ul>
 
@@ -422,12 +422,20 @@
           </div>
         </details>
         <details>
-          <summary>All changes in 2.1.0 and 3.0.0
+          <summary>All changes in 2.1.0, 3.0.0 and 3.0.1
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="fold">
+            <h3>Fixed in 3.0.1</h3>
+            <ul>
+              <li>If the ShutCap window cannot reach the Locked mode service, it does not stop responding.</li>
+              <li>If a settings file is damaged, Locked mode stays on. ShutCap keeps a copy of the damaged file.</li>
+              <li>After Locked mode turns on or off, ShutCap starts again correctly.</li>
+            </ul>
             <h3>New in 3.0.0</h3>
             <ul>
+              <li>Locked mode: an optional paid add-on. ShutCap stays on, and only an emergency ends the night. <a href="#locked-mode">Read about Locked mode</a>.</li>
+              <li>A card the next day. If you quit ShutCap, cancel without a reason, or make the curfew weaker during the night, ShutCap shows one short card the next day. It shows one time each week at most. After 3 clicks on <kbd>Not now</kbd>, it does not show again. An emergency never causes the card.</li>
               <li>Settings has a Locked mode section. Paste your licence key there to turn it on.</li>
               <li>While Locked mode is on, the uninstaller does not run. First turn off Locked mode in Settings. It takes 24 hours.</li>
             </ul>
@@ -578,6 +586,7 @@
     <section aria-labelledby="h-old">
       <h2 id="h-old">Earlier versions</h2>
       <ul class="versions">
+        <li><a class="v num" href="https://github.com/ZahinArman/shutcap/releases/tag/v3.0.0">3.0.0</a><p>Locked mode, a paid add-on. A card the next day.</p><span class="d num">30 Nov 2026</span></li>
         <li><a class="v num" href="https://github.com/ZahinArman/shutcap/releases/tag/v2.1.0">2.1.0</a><p>One new design. Fewer pop-ups. Faster setup.</p><span class="d num">27 Nov 2026</span></li>
         <li><a class="v num" href="https://github.com/ZahinArman/shutcap/releases/tag/v2.0.0">2.0.0</a><p>New name, ShutCap. First-time setup.</p><span class="d num">27 Nov 2026</span></li>
         <li><a class="v num" href="https://github.com/ZahinArman/shutcap/releases/tag/v1.1.0">1.1.0</a><p>As OFFLINE 11. One shutdown each night at most.</p><span class="d num">27 Nov 2026</span></li>
