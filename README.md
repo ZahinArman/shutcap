@@ -172,7 +172,7 @@ The rules are in `shutcap/locked.py` and `tests/test_locked_mode.py`. The servic
 1. Copy the licence key from your Gumroad receipt.
 2. Open ShutCap. Open **Settings**.
 3. In **Locked mode**, paste the key. Click **Turn on**.
-4. Windows asks for administrator permission one time. It shows "Unknown publisher", because ShutCap is not code-signed. Click **Yes**.
+4. Windows asks for administrator permission one time. It shows "Windows PowerShell" from "Microsoft Windows". ShutCap uses it to check its own files before it installs Locked mode. Click **Yes**.
 5. ShutCap starts again in Locked mode. Your schedule and History stay.
 
 ShutCap contacts Gumroad one time, to check the key. It does not check again. A key works on 2 PCs. To move a key to a new PC, write to the contact email in your Gumroad receipt.
@@ -371,7 +371,8 @@ Application files in `shutcap/`:
 - `core.py` holds the app services without a user interface.
 - `locked.py` has the Locked mode rules.
 - `remote.py` connects the tray app to the Locked mode service through a named pipe.
-- `elevate.py` asks Windows for administrator permission to turn on Locked mode.
+- `elevate.py` asks Windows for administrator permission to turn on Locked mode. Windows PowerShell checks the service file against the signed list, then runs a copy of it from a folder that only administrators can change.
+- `manifest.py` checks the signed list of program files (`install-manifest.json`). Locked mode copies only those files into Program Files.
 - `upsell.py` decides when the free app shows the next-day Locked mode card.
 
 User interface files in `shutcap/ui/`:

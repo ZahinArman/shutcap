@@ -32,11 +32,14 @@ from shutcap.autostart import disable_autostart, enable_autostart, is_autostart_
 from shutcap.config import Config, ScheduleError
 from shutcap.core import TIME_FIELDS, Core
 from shutcap.state import CurfewStatus
-from shutcap.elevate import quote, run_elevated
+from shutcap import manifest
+from shutcap.elevate import (STAGE_TAMPERED, first_stage_script, powershell_args, quote, run_elevated,
+                             system_dir, system_powershell)
 from shutcap.remote import RemoteCore, RemoteError
 from shutcap.upsell import URL as UPSELL_URL
 
 SERVICE_EXE = "ShutCapService.exe"
+APP_EXE = "ShutCap.exe"
 SERVICE_GONE_AFTER = 20  # seconds; a killed service is back within about 2
 
 
@@ -332,18 +335,28 @@ class AppApi:
         key = (key or "").strip()
         if not key or '"' in key:
             return {"ok": False, "message": "Enter your licence key."}
+        tampered = {"ok": False, "message": "ShutCap's files changed. Install ShutCap again, then try again."}
+        try:  # the signed list of files; the service hash in it is what the first stage checks
+            files = manifest.load(exe.parent, required=(APP_EXE, SERVICE_EXE))
+        except manifest.ManifestError as e:
+            logging.error(f"Activation refused: {e}")
+            return tampered
         data = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ShutCap"
         result = data / "activation.json"
         result.unlink(missing_ok=True)
         params = " ".join(["activate", "--key", quote(key), "--from", quote(str(exe.parent)),
                            "--data", quote(str(data)), "--result", quote(str(result))])
         try:
-            code = run_elevated(str(exe), params)
+            script = first_stage_script(str(exe.parent), files[SERVICE_EXE], params, SERVICE_EXE)
+            code = run_elevated(system_powershell(), powershell_args(script), cwd=system_dir())
         except OSError as e:
             logging.error(f"Activation could not start: {e}")
             return {"ok": False, "message": "Windows could not start the setup. Try again."}
         if code is None:
             return {"ok": False, "message": "Click Yes when Windows asks. ShutCap needs it once."}
+        if code == STAGE_TAMPERED:
+            logging.error("Activation refused: ShutCapService.exe does not match the manifest.")
+            return tampered
         try:
             answer = json.loads(result.read_text(encoding="utf-8"))
         except (OSError, ValueError):
