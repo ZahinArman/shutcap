@@ -196,6 +196,39 @@ class TestWeakeningChanges(unittest.TestCase):
         self.assertFalse(self.split(new).sound_enabled)
 
 
+class TestParkedAnswer(unittest.TestCase):
+    """Core.apply_config says "parked" only when part of this change waits for a later night."""
+
+    def setUp(self) -> None:
+        from shutcap.config import ConfigManager
+        from shutcap.core import Core
+        self.tmp = tempfile.TemporaryDirectory()
+        self.sim = NightSim(Path(self.tmp.name), Config(dry_run=False, locked_mode=True))
+        self.sim.clock.set_time(dt(27, 14, 0))
+        cm = ConfigManager(Path(self.tmp.name) / "config.json")
+        cm.config = self.sim.config
+        self.core = Core(cm, self.sim.sched.state_mgr, self.sim.sched, self.sim.sched.audit_logger,
+                         self.sim.clock, None, simulated=True)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def save_off(self, shutdown: str) -> bool:
+        return self.core.apply_config(Config(**{**self.core.config.to_dict(), **Config.schedule_for_shutdown(shutdown)}))
+
+    def test_later_off_is_parked(self) -> None:
+        self.assertTrue(self.save_off("01:00"))
+
+    def test_earlier_off_is_not_parked(self) -> None:
+        self.assertFalse(self.save_off("22:30"))
+
+    def test_earlier_off_that_clears_a_waiting_later_off_is_not_parked(self) -> None:
+        self.assertTrue(self.save_off("01:00"))
+        self.assertFalse(self.save_off("22:30"))
+        self.assertEqual(self.core.config.shutdown_time, "22:30")
+        self.assertEqual(self.core.config.pending_changes, {})
+
+
 class TestUnlockDelay(unittest.TestCase):
     def test_needs_24_hours_and_no_protected_night(self) -> None:
         cfg = Config(locked_mode=True, unlock_requested_at=dt(27, 12, 0).isoformat())

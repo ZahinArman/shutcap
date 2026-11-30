@@ -76,10 +76,11 @@ class Core:
             now = self.clock.now()
             if self.config.locked_mode:
                 session_date, times = self.scheduler.current_session(now)
-                before = self.config.pending_changes
+                # Parked means something in this change waits; a stricter schedule that only
+                # clears a waiting later one applies at once.
+                parked = bool(locked.weakening_fields(self.config, new_config))
                 new_config = locked.split_change(self.config, new_config, now, session_date,
                                                  self.scheduler.protected_until(times))
-                parked = new_config.pending_changes != before
                 if parked:
                     self.audit.log("SETTINGS_PARKED", "A change that weakens the curfew was saved for later.",
                                    new_config.pending_changes, dt=now)
