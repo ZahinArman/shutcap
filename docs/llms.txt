@@ -1,6 +1,6 @@
 # ShutCap
 
-> ShutCap is a free, open-source Windows 10/11 app that turns the PC off once each night, at a time the user chooses. It warns first, has an emergency cancel, and never locks the user out. Current version: 3.0.2 (30 November 2026). MIT licence.
+> ShutCap is a free, open-source Windows 10/11 app that turns the PC off once each night, at a time the user chooses. It warns first, has an emergency cancel, and never locks the user out. Current version: 3.1.0 (30 November 2026). MIT licence.
 
 ## Facts
 
