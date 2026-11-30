@@ -47,3 +47,6 @@ launch-video/
 .impeccable/
 ui-review/
 .claude/
+
+# Local issue tracker (agent skills)
+.scratch/
