@@ -20,7 +20,7 @@ ShutCap turns the PC off once each night at a time the user picks. It warns 45 a
 
 ## Positioning
 
-Free ShutCap is a nudge, never a lockout. It acts once per night, has an emergency cancel that writes a reason to a log, and never forces apps closed (`shutdown /s /t 60`, no `/f`). No account, no telemetry, no cloud.
+Free ShutCap is a nudge, never a lockout. It acts once per night, has an emergency cancel that writes a reason to a log, and never forces apps closed (`shutdown /s /t 60`, no `/f`). No account, no telemetry, no cloud. The free app checks GitHub for a newer version once a day (no data sent, can be turned off).
 
 Locked mode (Premium, $15 one time) is a lock, never a lockout: ShutCap stays on, and the only way out of tonight is an emergency with a reason of 20+ characters. The emergency cancel always works.
 

@@ -148,6 +148,7 @@
       <div><b id="s-off">--:--</b><span>Off</span></div>
     </div>
     <div class="home-action" id="h-action"></div>
+    <button class="link" id="h-update" hidden></button>
   </div>
 </section>
 
@@ -169,6 +170,14 @@
     <div class="group">
       <label class="row"><span class="label">Practice mode<small>Warnings only. The PC stays on.</small></span><span class="switch"><input type="checkbox" data-set="dry_run" id="set-practice"><span></span></span></label>
       <label class="row" id="autostart-row"><span class="label">Start with Windows</span><span class="switch"><input type="checkbox" data-set="autostart"><span></span></span></label>
+    </div>
+
+    <div id="upd-section">
+      <div class="section-h">Updates</div>
+      <div class="group">
+        <label class="row"><span class="label">Check each day<small>ShutCap asks GitHub for the newest version.</small></span><span class="switch"><input type="checkbox" data-set="check_updates"><span></span></span></label>
+        <div class="row"><span class="label" id="upd-label">ShutCap<small id="upd-sub"></small></span><button class="btn" id="upd-go">Check now</button></div>
+      </div>
     </div>
 
     <div class="section-h">Locked mode</div>

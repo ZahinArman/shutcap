@@ -73,6 +73,7 @@ class Config:
     sound_enabled: bool = True             # Play audio chime on warnings and curfew
     desktop_reminder_window: bool = True   # Pop up modal/dialog reminder
     autostart: bool = False                # Auto-start on Windows login
+    check_updates: bool = True             # Free app: ask GitHub for a newer version one time each day
     ntfy_enabled: bool = False             # Send Android push notifications via ntfy
     ntfy_topic: str = ""                   # ntfy topic name (e.g. shutcap_my_secret_code)
     ntfy_server: str = "https://ntfy.sh"   # ntfy server URL

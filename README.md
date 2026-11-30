@@ -46,6 +46,8 @@ ShutCap does not use `/f`. Windows does not force apps to close.
 
 ShutCap has no telemetry, no accounts, and no cloud service.
 
+One time each day, the free app asks GitHub for the newest version number. It sends no personal data. If a newer version is available, Windows shows one notification, and Settings shows a **Download** button. ShutCap never installs an update by itself. To check at any time, open **Settings** and click **Check now**. To stop the daily check, turn off **Check each day**.
+
 ## Install
 
 Requirements: Windows 10 or Windows 11 with Microsoft Edge WebView2. Windows 11 includes WebView2. You do not need administrator rights.
@@ -342,6 +344,8 @@ The test files are:
 - `tests/test_notifications.py` checks the notifications.
 - `tests/test_locked_mode.py` checks the Locked mode rules.
 - `tests/test_upsell.py` checks the next-day card.
+- `tests/test_updates.py` checks the daily update check.
+- `tests/test_config_load.py` checks that a damaged settings file keeps Locked mode on.
 - `tests/test_derive_schedule.py` checks the evening times that setup makes.
 
 ## Code layout
@@ -374,6 +378,7 @@ Application files in `shutcap/`:
 - `elevate.py` asks Windows for administrator permission to turn on Locked mode. Windows PowerShell checks the service file against the signed list, then runs a copy of it from a folder that only administrators can change.
 - `manifest.py` checks the signed list of program files (`install-manifest.json`). Locked mode copies only those files into Program Files.
 - `upsell.py` decides when the free app shows the next-day Locked mode card.
+- `updates.py` asks GitHub for the newest version one time each day.
 
 User interface files in `shutcap/ui/`:
 

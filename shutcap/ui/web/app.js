@@ -271,6 +271,10 @@ function renderHome() {
   bar.style.strokeDasharray = RING_LEN;
   bar.style.strokeDashoffset = RING_LEN * (1 - Math.max(0, Math.min(1, progress)));
 
+  const upd = $("h-update"), newer = s.update && s.update.available;
+  upd.hidden = !newer;
+  if (newer) upd.textContent = `ShutCap ${newer} is available`;
+
   const slot = $("h-action");
   if (slot.dataset.html !== action) {
     slot.dataset.html = action;
@@ -304,6 +308,15 @@ function fillSettings() {
   $("unlock-due-row").hidden = !S.locked || !S.unlock_due;
   $("unlock-due").textContent = S.unlock_due || "";
   $("pending-note").textContent = S.pending_note || "";
+  fillUpdates();
+}
+function fillUpdates(note) {
+  const u = S.update || {};
+  $("upd-section").hidden = !u.supported;
+  const newer = u.available;
+  $("upd-label").firstChild.textContent = newer ? `ShutCap ${newer} is available` : `ShutCap ${S.version}`;
+  $("upd-sub").textContent = note || (newer ? `You have ${S.version}.` : "");
+  $("upd-go").textContent = newer ? "Download" : "Check now";
 }
 function afterSave(r) {
   if (r && r.parked) toast("This change starts tomorrow night.");
@@ -333,6 +346,16 @@ function initSettings() {
     await api.save_times(t); await refresh(); fillSettings();
   };
   $("locked-row").onclick = () => { if (!S.locked) api.open_locked_page(); };
+  $("upd-go").onclick = async () => {
+    if (S.update && S.update.available) { api.open_download(); return; }
+    const b = $("upd-go");
+    b.disabled = true; b.textContent = "Checking…";
+    const r = await api.check_updates();
+    b.disabled = false;
+    await refresh();
+    fillUpdates(!r.ok ? "Could not reach GitHub. Try again later." : r.available ? "" : "You have the newest version.");
+  };
+  $("h-update").onclick = () => show("settings");
   const keyMsg = text => { $("key-msg").textContent = text || ""; $("key-msg-row").hidden = !text; };
   $("key-go").onclick = async () => {
     const key = $("key-input").value.trim();

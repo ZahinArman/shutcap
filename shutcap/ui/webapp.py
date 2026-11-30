@@ -36,6 +36,7 @@ from shutcap import manifest
 from shutcap.elevate import (STAGE_TAMPERED, first_stage_script, powershell_args, quote, run_elevated,
                              system_dir, system_powershell)
 from shutcap.remote import RemoteCore, RemoteError
+from shutcap.updates import DOWNLOAD_URL, UpdateChecker
 from shutcap.upsell import URL as UPSELL_URL
 
 SERVICE_EXE = "ShutCapService.exe"
@@ -199,7 +200,9 @@ class AppApi:
                     "ntfy_topic": cfg.ntfy_topic,
                     "dry_run": cfg.dry_run,
                     "autostart": cfg.autostart if core.simulated else is_autostart_enabled(),
+                    "check_updates": cfg.check_updates,
                 },
+                "update": self._ui.update_state(),
                 "open_view": open_view,
                 "locked": cfg.locked_mode,
                 "pending_note": core.pending_note(),
@@ -251,7 +254,7 @@ class AppApi:
             return res
 
     def save_setting(self, key: str, value: Any) -> Dict[str, Any]:
-        if key not in {"sound_enabled", "ntfy_enabled", "ntfy_topic", "dry_run", "autostart"}:
+        if key not in {"sound_enabled", "ntfy_enabled", "ntfy_topic", "dry_run", "autostart", "check_updates"}:
             return {"ok": False}
         core = self._core
         with core.lock:
@@ -379,6 +382,13 @@ class AppApi:
 
     def open_locked_page(self) -> None:
         webbrowser.open(UPSELL_URL)
+
+    def check_updates(self) -> Dict[str, Any]:
+        """The "Check now" button."""
+        return self._ui.check_updates_now()
+
+    def open_download(self) -> None:
+        webbrowser.open(DOWNLOAD_URL)
 
     def test_warning(self) -> None:
         self._ui.alerts.warning_for("warning_1", test=True)
@@ -672,6 +682,12 @@ class WebUI:
         self._last_loop: Optional[datetime] = None
         self._active_since: Optional[datetime] = None
         self.restart_requested = False
+        # Free app only: Locked mode has no update path yet (its service is in a protected folder).
+        self.updates: Optional[UpdateChecker] = None
+        if not core.simulated and not core.config.locked_mode and not isinstance(core, RemoteCore):
+            self.updates = UpdateChecker()
+        self._started: Optional[datetime] = None
+        self._update_busy = threading.Lock()
         hidden = start_hidden and core.config.setup_complete
         self.main = webview.create_window(
             "ShutCap", url=str(WEB / "app.html"), js_api=AppApi(self),
@@ -759,6 +775,50 @@ class WebUI:
             if self.alerts.show_upsell(up.title()):
                 up.shown(now)
 
+    # -- updates (free app) --
+    def update_state(self) -> Dict[str, Any]:
+        up = self.updates
+        return {"supported": up is not None, "available": up.available() if up else None}
+
+    def _run_update_check(self, now: datetime) -> Optional[str]:
+        """One check, never two at once. Returns the newer version or None; raises on failure."""
+        if not self.updates or not self._update_busy.acquire(blocking=False):
+            return self.updates.available() if self.updates else None
+        try:
+            return self.updates.check(now)
+        finally:
+            self._update_busy.release()
+
+    def check_updates_now(self) -> Dict[str, Any]:
+        if not self.updates:
+            return {"ok": False}
+        try:
+            return {"ok": True, "available": self._run_update_check(self.core.clock.now())}
+        except Exception:
+            return {"ok": False}
+
+    def _maybe_check_updates(self, now: datetime) -> None:
+        """One time each day, in the background. A newer version gets one Windows notification,
+        never during the night window."""
+        up, core = self.updates, self.core
+        if not up or not core.config.check_updates or not core.config.setup_complete:
+            return
+        if self._started is None:
+            self._started = now
+        if up.due(now, self._started) and not self._update_busy.locked():
+            def run() -> None:
+                try:
+                    self._run_update_check(now)
+                except Exception:
+                    pass  # logged by the checker; it tries again in an hour
+            threading.Thread(target=run, daemon=True, name="shutcap-update").start()
+        version = up.to_notify()
+        if version and not core.scheduler.is_in_window(now):
+            up.notified(version)
+            if core.notifications:
+                core.notifications.send_toast(f"ShutCap {version} is available",
+                                              "Open ShutCap. Then open Settings to download it.")
+
     def _tick_loop(self) -> None:
         core = self.core
         lost_since: Optional[float] = None  # Locked mode: when the service stopped answering
@@ -779,6 +839,7 @@ class WebUI:
                 lost_since = None
                 self.alerts.sync(status)
                 self._maybe_upsell(now)
+                self._maybe_check_updates(now)
             except RemoteError as e:
                 if lost_since is None:
                     lost_since = time.monotonic()
