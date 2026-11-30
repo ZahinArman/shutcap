@@ -9,6 +9,8 @@ skipped, or missed) nothing else happens until the next night's First Warning.
 from __future__ import annotations
 
 import json
+import logging
+import time as time_mod
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, time, timedelta
 from enum import Enum
@@ -86,7 +88,8 @@ class StateManager:
             try:
                 with open(self.state_file, "r", encoding="utf-8") as f:
                     return SessionRecord.from_dict(json.load(f))
-            except Exception:
+            except Exception as e:
+                logging.error(f"state.json is not valid ({e}). Tonight starts with a new record.")
                 return None
         return None
 
@@ -94,11 +97,20 @@ class StateManager:
         """Atomically saves the session record to disk."""
         if self.record is None:
             return
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        # Antivirus or the search indexer can hold the file for a moment. Try again, and never raise:
+        # the record in memory stays right, so a failed write must not stop tonight's shutdown.
         temp_file = self.state_file.with_suffix(".tmp")
-        with open(temp_file, "w", encoding="utf-8") as f:
-            json.dump(self.record.to_dict(), f, indent=4)
-        temp_file.replace(self.state_file)
+        for attempt in range(5):
+            try:
+                self.state_file.parent.mkdir(parents=True, exist_ok=True)
+                with open(temp_file, "w", encoding="utf-8") as f:
+                    json.dump(self.record.to_dict(), f, indent=4)
+                temp_file.replace(self.state_file)
+                return
+            except OSError as e:
+                error = e
+                time_mod.sleep(0.05 * (attempt + 1))
+        logging.error(f"Could not save state.json ({error}). The next change tries again.")
 
     @staticmethod
     def get_session_date_for_time(current_dt: datetime, warning_1_time: time) -> str:

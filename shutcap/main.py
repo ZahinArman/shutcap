@@ -114,6 +114,7 @@ def main() -> None:
             signal_running_instance()
         sys.exit(0)
 
+    restart = False
     try:
         locked_client = not simulated and service_running()
         core = connect_service() if locked_client else build_local_core(args, simulated)
@@ -146,14 +147,16 @@ def main() -> None:
             listen_for_show(lambda: ui.show_main())
         tray.start()
         ui.run()
-        if ui.restart_requested:
-            relaunch()
+        restart = ui.restart_requested
 
     finally:
         logging.info("ShutCap shutting down cleanly.")
         if "tray" in locals():
             tray.stop()
         single_instance.release()
+    # Start the new copy only after this one let go of the single-instance lock.
+    if restart:
+        relaunch()
 
 
 def connect_service() -> Core:

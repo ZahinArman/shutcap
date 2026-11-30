@@ -43,6 +43,7 @@ class TestShutdownManager(unittest.TestCase):
                 text=True,
                 check=False,
                 creationflags=NO_WINDOW,
+                timeout=15,
             )
 
     def test_live_cancellation_command_arguments(self) -> None:
@@ -58,6 +59,7 @@ class TestShutdownManager(unittest.TestCase):
                 text=True,
                 check=False,
                 creationflags=NO_WINDOW,
+                timeout=15,
             )
 
     def test_failed_shutdown_reported_clearly(self) -> None:

@@ -12,9 +12,9 @@
 - Requirements: Windows 10 or 11 with Microsoft Edge WebView2 (included in Windows 11). No administrator rights.
 - Install: download `ShutCap-Setup.exe` (46 MB). The installer is not code-signed, so SmartScreen may warn: More info → Run anyway.
 - Uninstall: Settings > Apps > Installed apps > ShutCap > Uninstall.
-- Next-day card (free app, new in 3.0.0): after the user quits ShutCap, cancels without a reason, or moves the curfew later during the night, the app shows one short card the next day that points to Locked mode. At most once every 7 days; never again after 3 "Not now" clicks; never after an emergency.
+- Next-day card (free app, new in 3.0.0): after the user quits ShutCap, cancels without a reason, or makes the curfew weaker during the night (a later time, or Practice mode on), the app shows one short card the next day that points to Locked mode. At most once every 7 days; never again after 3 "Not now" clicks; never after an emergency.
 - Earlier name: versions 1.x were called OFFLINE 11.
-- Locked mode (paid, $15 one time, 2 PCs, 14-day refund, sold on Gumroad): ShutCap runs as a Windows service that the user, or an administrator, cannot stop or remove. A restart during the night gives 10 minutes, then the PC turns off again. The only way out of a night is the emergency cancel with a reason of 20+ characters. A later time or Practice mode starts on the night after next. Turning Locked mode off takes 24 hours. Activation contacts Gumroad once to check the key.
+- Locked mode (paid, $15 one time, 2 PCs, 14-day refund, sold on Gumroad): ShutCap runs as a Windows service that the user, or an administrator using the usual Windows tools, cannot stop or remove (an expert who takes ownership of its files, or Safe Mode, can). A restart during the night gives 10 minutes, then the PC turns off again. The only way out of a night is the emergency cancel with a reason of 20+ characters. A later time or Practice mode starts on the night after next. Turning Locked mode off takes 24 hours. Activation contacts Gumroad once to check the key.
 
 ## Links
 

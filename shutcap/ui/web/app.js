@@ -353,14 +353,16 @@ function initSettings() {
 }
 
 // ---------- history ----------------------------------------------------------------
+// History holds free text (the emergency reason, Windows errors): show it as text, never as HTML.
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 async function loadHistory() {
   const days = await api.history();
   $("history-empty").hidden = days.length > 0;
   $("history-list").hidden = days.length === 0;
   $("export").disabled = $("clear").disabled = days.length === 0;
   $("history-list").innerHTML = days.map(d => `
-    <div class="section-h">${d.day}</div>
-    <div class="group">${d.items.map(i => `<div class="row"><span class="event-time">${i.time}</span><span class="label">${i.name}${i.detail ? `<small>${i.detail}</small>` : ""}</span></div>`).join("")}</div>`).join("");
+    <div class="section-h">${esc(d.day)}</div>
+    <div class="group">${d.items.map(i => `<div class="row"><span class="event-time">${esc(i.time)}</span><span class="label">${esc(i.name)}${i.detail ? `<small>${esc(i.detail)}</small>` : ""}</span></div>`).join("")}</div>`).join("");
 }
 function initHistory() {
   $("export").onclick = async () => {

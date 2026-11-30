@@ -211,6 +211,9 @@ class Scheduler:
         if status == CurfewStatus.EMERGENCY_EXCEPTION:
             sm.heartbeat(now)
             return True
+        if not resumed and self._shutdown_was_stopped(now, status):
+            self.audit_logger.log("LOCKED_SHUTDOWN_STOPPED", "The PC did not turn off. A new countdown starts.", dt=now)
+            resumed = True
 
         if resumed:
             # A boot or wake does not end the night. Give a short countdown, then turn off again.
@@ -280,6 +283,20 @@ class Scheduler:
         if callback:
             callback()
 
+    def _shutdown_was_stopped(self, now: datetime, status: CurfewStatus) -> bool:
+        """Locked mode: the shutdown was sent, but the PC is still on well after the grace time."""
+        if self.config.dry_run or status not in (CurfewStatus.SHUTDOWN_COMPLETED, CurfewStatus.SHUTDOWN_INITIATED):
+            return False
+        sent = self.state_mgr.record.shutdown_initiated_at if self.state_mgr.record else None
+        if not sent:
+            return False
+        try:
+            sent_dt = datetime.fromisoformat(sent)
+        except ValueError:
+            return False
+        grace = timedelta(seconds=self.config.shutdown_grace_seconds)
+        return now - sent_dt > grace + locked.STILL_ON_AFTER_SHUTDOWN
+
     def _trigger_shutdown(self, now: datetime) -> None:
         self.state_mgr.mark_shutdown_initiated(now)
         self.audit_logger.log("SHUTDOWN_INITIATED", "Curfew grace period expired. Dispatching shutdown.", dt=now)
@@ -332,8 +349,11 @@ class Scheduler:
         return success
 
     def rearm_curfew(self) -> None:
-        """Resets tonight's session so the schedule applies again."""
+        """Turns tonight's curfew back on after an emergency or a cancel. Any other state is left alone,
+        so a hand-made request can never reset a countdown or a finished night."""
         now = self.time_provider.now()
+        if self.tonight_status(now) not in (CurfewStatus.EMERGENCY_EXCEPTION, CurfewStatus.SHUTDOWN_CANCELLED):
+            return
         self.state_mgr.reset_to_normal(now, self.config.get_time_obj("warning_1_time"))
         self.audit_logger.log("CURFEW_REARMED", "Curfew manually re-armed. State reset to NORMAL.", dt=now)
         self._state_changed(CurfewStatus.NORMAL)

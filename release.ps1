@@ -38,7 +38,8 @@ Set-Version "docs\index.html" '"datePublished": "[0-9-]+"' "`"datePublished`": `
 Set-Version "docs\index.html" '"dateModified": "[0-9-]+"' "`"dateModified`": `"$isoDate`""
 Set-Version "docs\index.html" '<span class="ver num">[0-9.]+</span>' "<span class=`"ver num`">$Version</span>"
 Set-Version "docs\index.html" "ShutCap [0-9.]+ $dot Released [^<]+? $dot" "ShutCap $Version $dot Released $longDate $dot"
-Set-Version "docs\llms.txt" 'Current version: [0-9.]+ \([^)]+\)\.' "Current version: $Version ($longDate)."
+Set-Version "docs\sitemap.xml" '<lastmod>[0-9-]+</lastmod>' "<lastmod>$isoDate</lastmod>"
+Set-Version "docs\llms.txt" 'Current version:[0-9.]+ \([^)]+\)\.' "Current version: $Version ($longDate)."
 
 # 2) Build environment: a private venv with the packages from requirements.txt (incl. PyInstaller).
 $venvPy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
@@ -51,12 +52,21 @@ if ($LASTEXITCODE -ne 0) { throw "pip install failed." }
 
 # 3) Tests, then the installer.
 & $venvPy tests\run_all_tests.py
-if ($LASTEXITCODE -ne 0) { git checkout -- shutcap\__init__.py install.py docs\index.html docs\llms.txt; throw "Tests failed. Nothing was committed or pushed." }
+if ($LASTEXITCODE -ne 0) { git checkout -- shutcap\__init__.py install.py docs\index.html docs\llms.txt docs\sitemap.xml; throw "Tests failed. Nothing was committed or pushed." }
 $setup = Join-Path $PSScriptRoot "dist\ShutCap-Setup.exe"
 Remove-Item $setup -ErrorAction SilentlyContinue
 $env:PY = $venvPy
 cmd /c "`"$(Join-Path $PSScriptRoot 'build_exe.bat')`" --no-pause"
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $setup)) { throw "Build failed." }
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $setup)) { git checkout -- shutcap\__init__.py install.py docs\index.html docs\llms.txt docs\sitemap.xml; throw "Build failed. Nothing was committed or pushed." }
+
+# The website shows the installer size. Measure it from the file just built (MiB, as GitHub shows it).
+$mb = [math]::Round((Get-Item $setup).Length / 1MB)
+Set-Version "docs\index.html" '"fileSize": "[0-9]+MB"' "`"fileSize`": `"${mb}MB`""
+Set-Version "docs\index.html" '<span class="num">[0-9]+ MB</span>' "<span class=`"num`">$mb MB</span>"
+Set-Version "docs\llms.txt" '`ShutCap-Setup.exe` \([0-9]+ MB\)' "``ShutCap-Setup.exe`` ($mb MB)"
+# A SHA-256 checksum lets users check the download.
+$sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+$Notes = "$Notes`n`nSHA-256 of ShutCap-Setup.exe: ``$sha``"
 
 # 4) Secret scan, then commit + tag.
 git add -A

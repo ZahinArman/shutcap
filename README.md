@@ -158,7 +158,7 @@ Locked mode is the paid part of ShutCap ($15, one time, 2 PCs, 14-day refund). T
 
 In Locked mode:
 
-- A Windows service runs ShutCap. You cannot quit it. An administrator cannot stop, change, or delete the service. If its process stops, Windows starts it again in 1 second.
+- A Windows service runs ShutCap. You cannot quit it. An administrator cannot stop, change, or delete the service with the usual Windows tools. If its process stops, Windows starts it again in 1 second.
 - If the PC starts or wakes during the night, ShutCap gives you 10 minutes. Then it turns off the PC again. The night lasts until 6 hours after the turn-off time.
 - **Cancel shutdown** is not available. The emergency cancel is the only way out. The reason must have 20 characters or more.
 - A later time or Practice mode starts on the night after next. An earlier time starts now. Settings shows the change under **Saved for later**.
@@ -303,15 +303,15 @@ The script creates one file, `dist\ShutCap-Setup.exe`. The file contains the app
 Maintainers use one command to publish a release:
 
 ```
-.\release.ps1 2.1.0 "What changed, in one line"
+.\release.ps1 3.0.1 "What changed, in one line"
 ```
 
 The script does these steps:
 
 1. It stops if the working tree has changes that are not committed.
-2. It sets the version in `shutcap\__init__.py` and `install.py`.
+2. It sets the version in `shutcap\__init__.py` and `install.py`. It sets the version and the date on the website.
 3. It makes a build environment in `.venv` and runs the tests.
-4. It builds `dist\ShutCap-Setup.exe`.
+4. It builds `dist\ShutCap-Setup.exe`. It writes the file size on the website and adds the SHA-256 checksum to the release notes.
 5. It runs `tools\scan-secrets.ps1`. If the scan finds a key, a token, an email address, or a personal path, the script stops.
 6. It commits, tags, and pushes the release.
 7. It makes the GitHub release and attaches `ShutCap-Setup.exe`.
@@ -340,6 +340,9 @@ The test files are:
 - `tests/test_shutdown.py` checks the shutdown and abort commands.
 - `tests/test_single_instance.py` checks that only one copy runs.
 - `tests/test_notifications.py` checks the notifications.
+- `tests/test_locked_mode.py` checks the Locked mode rules.
+- `tests/test_upsell.py` checks the next-day card.
+- `tests/test_derive_schedule.py` checks the evening times that setup makes.
 
 ## Code layout
 

@@ -117,8 +117,11 @@ def schedule_delete_after_exit(install_dir: Path) -> None:
         '(goto) 2>NUL & del "%~f0"\r\n',
         encoding="ascii",
     )
-    args = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"),
-            "/c", str(script), str(install_dir), str(os.getpid())]
+    # One command line with /s and an outer pair of quotes: with a plain argument list, cmd strips
+    # the wrong quotes when the paths contain spaces (a user name with a space) and the script
+    # never runs.
+    cmd = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
+    args = f'"{cmd}" /d /s /c ""{script}" "{install_dir}" {os.getpid()}"'
     # Break away from any job object so the helper survives this process exiting.
     for flags in (NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB, NO_WINDOW | CREATE_NEW_PROCESS_GROUP):
         try:

@@ -1,6 +1,8 @@
-# ShutCap Requirements
-pillow>=10.0.0
-pywebview>=5.0
-pystray>=0.19.5
-windows-toasts>=1.3.1
-pyinstaller>=6.0.0
+# ShutCap build environment (release.ps1 installs this into .venv).
+# Exact versions, so every release builds from the same packages. Update them on purpose, then run the tests.
+pillow==13.0.0
+pywebview==6.2.1
+pystray==0.19.5
+windows-toasts==1.4.0
+pyinstaller==6.22.3
+pyflakes==4.1.0

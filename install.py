@@ -145,7 +145,7 @@ def _retry(action, attempts: int = 10) -> None:
 def copy_program_files(app_dir: Path, uninstaller: Optional[Path], icon: Optional[Path], install_dir: Path) -> None:
     # Clean install: remove old program files so upgrades never leave stale files behind.
     # Only an existing ShutCap folder is ever deleted (check_folder refuses folders with other files).
-    if install_dir.exists() and (install_dir / APP_EXE).exists():
+    if install_dir.name.lower() == APP_NAME.lower() and (install_dir / APP_EXE).exists():
         _retry(lambda: shutil.rmtree(install_dir))
     install_dir.mkdir(parents=True, exist_ok=True)
     _retry(lambda: shutil.copytree(app_dir, install_dir, dirs_exist_ok=True))

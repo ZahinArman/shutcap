@@ -94,6 +94,52 @@ class TestLockedNight(unittest.TestCase):
         self.sim.run_until(dt(27, 23, 16), step=5)
         self.assertEqual(self.sim.events, ["final_warning", "SHUTDOWN"])
 
+    def test_rearm_cannot_reset_a_countdown(self) -> None:
+        self.sim.run_until(dt(27, 23, 5), step=5)
+        self.sim.sched.rearm_curfew()  # a hand-made request to the service
+        self.assertEqual(self.sim.status, CurfewStatus.SHUTDOWN_PENDING)
+        self.sim.run_until(dt(27, 23, 16), step=5)
+        self.assertIn("SHUTDOWN", self.sim.events)
+
+    def test_rearm_cannot_reopen_a_finished_night(self) -> None:
+        self.sim.run_until(dt(27, 23, 16), step=5)
+        self.sim.sched.rearm_curfew()
+        self.assertEqual(self.sim.status, CurfewStatus.SHUTDOWN_COMPLETED)
+
+    def test_retry_only_after_a_failed_shutdown(self) -> None:
+        from shutcap.config import ConfigManager
+        from shutcap.core import Core
+        self.sim.run_until(dt(27, 23, 5), step=5)
+        cm = ConfigManager(Path(self.tmp.name) / "config.json")
+        cm.config = self.sim.config
+        core = Core(cm, self.sim.sched.state_mgr, self.sim.sched, self.sim.sched.audit_logger,
+                    self.sim.clock, None, simulated=True)
+        self.assertFalse(core.retry_shutdown())  # cannot close the night during the countdown
+        self.assertEqual(self.sim.status, CurfewStatus.SHUTDOWN_PENDING)
+
+    def test_practice_mode_never_repeats_the_shutdown(self) -> None:
+        self.sim.run_until(dt(27, 23, 16), step=5)
+        self.sim.events.clear()
+        self.sim.run_until(dt(27, 23, 40), step=5)
+        self.assertEqual(self.sim.events, [])
+
+
+class TestStoppedShutdown(unittest.TestCase):
+    """Real shutdowns on (the simulator still never runs shutdown.exe)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.sim = NightSim(Path(self.tmp.name), Config(dry_run=False, locked_mode=True))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_stopped_shutdown_starts_a_new_countdown(self) -> None:
+        self.sim.run_until(dt(27, 23, 16), step=5)
+        self.sim.events.clear()  # the PC stayed on, for example after `shutdown /a`
+        self.sim.run_until(dt(27, 23, 30), step=5)
+        self.assertEqual(self.sim.events, ["curfew_start", "SHUTDOWN"])
+
 
 class TestWeakeningChanges(unittest.TestCase):
     def setUp(self) -> None:
@@ -121,6 +167,19 @@ class TestWeakeningChanges(unittest.TestCase):
         self.assertEqual(out.pending_changes["from_night"], "2026-11-28")
         self.assertIsNone(locked.due_config(out, "2026-11-27"))
         self.assertEqual(locked.due_config(out, "2026-11-28").shutdown_time, "01:00")
+
+    def test_earlier_off_replaces_a_waiting_later_off(self) -> None:
+        self.old = self.split(self.later("01:00"))  # 01:00 waits for the night after next
+        earlier = Config(**{**self.old.to_dict(), **Config.schedule_for_shutdown("22:30")})
+        out = self.split(earlier)
+        self.assertEqual(out.shutdown_time, "22:30")
+        self.assertEqual(out.pending_changes, {})  # the newest choice wins; 01:00 never comes
+
+    def test_waiting_practice_mode_survives_a_stricter_time(self) -> None:
+        self.old = self.split(Config(**{**self.old.to_dict(), "dry_run": True}))
+        earlier = Config(**{**self.old.to_dict(), **Config.schedule_for_shutdown("22:30")})
+        out = self.split(earlier)
+        self.assertEqual(out.pending_changes["fields"], {"dry_run": True})
 
     def test_change_during_the_night_waits_for_tomorrow(self) -> None:
         out = self.split(self.later("01:00"), now=dt(27, 23, 5))

@@ -27,9 +27,14 @@ RELAPSE_COUNTDOWN = timedelta(minutes=10)
 MIN_EMERGENCY_REASON = 20
 # Turning Locked mode off or uninstalling waits this long after the request.
 UNLOCK_DELAY = timedelta(hours=24)
+# If the PC is still on this long after the shutdown grace ended, the shutdown was stopped
+# (for example with `shutdown /a`). A new countdown starts.
+STILL_ON_AFTER_SHUTDOWN = timedelta(minutes=2)
 
 # Settings that can weaken tonight. Any other setting applies at once.
 _TIME_FIELDS = ("curfew_time", "shutdown_time")
+_ALL_TIMES = ("warning_1_time", "warning_2_time", "curfew_time", "grace_reminder_1_time",
+              "grace_reminder_2_time", "final_warning_time", "shutdown_time")
 
 
 def _minutes_from_noon(hhmm: str) -> int:
@@ -48,8 +53,7 @@ def weakening_fields(old: Config, new: Config) -> Dict[str, Any]:
         out["dry_run"] = True
     if out and any(f in out for f in _TIME_FIELDS):
         # A later Off moves the whole timeline, so all the times travel together.
-        for f in ("warning_1_time", "warning_2_time", "curfew_time", "grace_reminder_1_time",
-                  "grace_reminder_2_time", "final_warning_time", "shutdown_time"):
+        for f in _ALL_TIMES:
             out[f] = getattr(new, f)
     return out
 
@@ -68,13 +72,19 @@ def split_change(old: Config, new: Config, now: datetime, session_date: str,
     and start from the night after the next one. Returns the config to save now.
     """
     weak = weakening_fields(old, new)
+    pending = dict(old.pending_changes.get("fields", {})) if old.pending_changes else {}
+    if any(getattr(new, f) != getattr(old, f) for f in _ALL_TIMES) and not any(f in weak for f in _TIME_FIELDS):
+        # A stricter schedule replaces a later one that was waiting: the newest choice wins.
+        for f in _ALL_TIMES:
+            pending.pop(f, None)
     if not weak:
-        return new
+        out = Config.from_dict(new.to_dict())
+        out.pending_changes = {"fields": pending, "from_night": old.pending_changes["from_night"]} if pending else {}
+        return out
     keep = Config.from_dict(new.to_dict())
     for f in weak:
         setattr(keep, f, getattr(old, f))
     starts = next_night(now, session_date, protected_until) + timedelta(days=1)
-    pending = dict(old.pending_changes.get("fields", {})) if old.pending_changes else {}
     pending.update(weak)
     keep.pending_changes = {"fields": pending, "from_night": starts.isoformat()}
     keep.validate()

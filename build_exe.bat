@@ -17,7 +17,7 @@ if errorlevel 1 goto :fail
 
 echo [2/3] Building uninstaller...
 "%PY%" -m PyInstaller --noconsole --onefile --name uninstall --icon assets\icon.ico ^
-    --add-data "shutcap\ui\web;web" -y uninstall.py
+    --add-data "shutcap\ui\web;web" --clean -y uninstall.py
 if errorlevel 1 goto :fail
 
 echo [3/3] Building ShutCap-Setup.exe (bundles the app and uninstaller)...
@@ -26,7 +26,7 @@ echo [3/3] Building ShutCap-Setup.exe (bundles the app and uninstaller)...
     --add-data "dist\uninstall.exe;payload" ^
     --add-data "assets\icon.ico;payload" ^
     --add-data "shutcap\ui\web;web" ^
-    -y install.py
+    --clean -y install.py
 if errorlevel 1 goto :fail
 
 echo.

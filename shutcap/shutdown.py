@@ -7,7 +7,6 @@ and dry-run safety modes.
 from __future__ import annotations
 
 import logging
-import os
 import subprocess
 import sys
 
@@ -47,7 +46,7 @@ class ShutdownManager:
 
         try:
             logging.info(f"Executing shutdown command: {' '.join(cmd)}")
-            result = subprocess.run(cmd, capture_output=True, text=True, check=False, creationflags=NO_WINDOW)
+            result = subprocess.run(cmd, capture_output=True, text=True, check=False, creationflags=NO_WINDOW, timeout=15)
             if result.returncode == 0:
                 return True, "Shutdown command accepted by Windows."
             else:
@@ -76,7 +75,7 @@ class ShutdownManager:
 
         try:
             logging.info("Executing shutdown abort command: shutdown.exe /a")
-            result = subprocess.run(cmd, capture_output=True, text=True, check=False, creationflags=NO_WINDOW)
+            result = subprocess.run(cmd, capture_output=True, text=True, check=False, creationflags=NO_WINDOW, timeout=15)
             # Exit code 0 means successfully aborted.
             # Exit code 1116 (ERROR_SHUTDOWN_NOT_IN_PROGRESS) also means no shutdown is running.
             if result.returncode == 0 or "1116" in result.stderr:

@@ -148,7 +148,9 @@ class Core:
         return curfew + timedelta(minutes=self.config.minutes_between("curfew", "shutdown"))
 
     def retry_shutdown(self) -> bool:
-        """After 'The PC did not turn off': asks Windows again."""
+        """After 'The PC did not turn off': asks Windows again. Only after a failed shutdown."""
+        if self.state_mgr.get_status() != CurfewStatus.SHUTDOWN_FAILED:
+            return False
         ok, msg = self.scheduler.shutdown_mgr.execute_shutdown(
             comment="ShutCap: curfew shutdown. Save your work.", grace_seconds=self.config.shutdown_grace_seconds)
         self.audit.log("SHUTDOWN_COMPLETED" if ok else "SHUTDOWN_FAILED", f"Retry: {msg}", dt=self.clock.now())

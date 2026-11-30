@@ -106,6 +106,17 @@ class TestStateManager(unittest.TestCase):
         self.assertEqual(mgr.record.fired_events, [])
         self.assertIsNone(mgr.last_seen())
 
+    def test_shutdown_still_fires_when_the_state_file_is_locked(self) -> None:
+        from unittest import mock
+        from tests.test_no_lockout import NightSim, dt
+        sim = NightSim(Path(self.temp_dir.name) / "night")
+        sim.run_until(dt(27, 23, 0), step=5)
+        # From now on every write fails, as when antivirus holds the file.
+        with mock.patch.object(Path, "replace", side_effect=PermissionError("in use")), \
+                mock.patch("shutcap.state.time_mod.sleep"), self.assertLogs(level="ERROR"):
+            sim.run_until(dt(27, 23, 16), step=5)
+        self.assertIn("SHUTDOWN", sim.events)
+
 
 if __name__ == "__main__":
     unittest.main()

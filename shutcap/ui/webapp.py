@@ -253,7 +253,7 @@ class AppApi:
         core = self._core
         with core.lock:
             data = core.config.to_dict()
-            data[key] = value if key == "ntfy_topic" else bool(value)
+            data[key] = str(value or "").strip()[:200] if key == "ntfy_topic" else bool(value)
             if key == "autostart" and core.config.locked_mode:
                 return {"ok": False}  # the service starts ShutCap; there is nothing to turn off
             if key == "autostart" and not core.simulated:

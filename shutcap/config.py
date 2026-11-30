@@ -6,7 +6,9 @@ Handles persistent settings, default times, validation, and serialization.
 from __future__ import annotations
 
 import json
+import logging
 import os
+import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import time
 from pathlib import Path
@@ -195,17 +197,28 @@ class ConfigManager:
 
     def load(self) -> Config:
         """Loads configuration from JSON file or returns defaults if absent."""
-        if self.config_path.exists():
+        if not self.config_path.exists():
+            return Config()
+        data: Any = None
+        try:
+            with open(self.config_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            config = Config.from_dict(data)
+            config.validate()
+            return config
+        except Exception as e:
+            # A bad file falls back to defaults. Keep a copy, and never let it silently end Locked mode.
+            logging.error(f"config.json is not valid ({e}). Using defaults; a copy is in config.json.bak.")
             try:
-                with open(self.config_path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                config = Config.from_dict(data)
-                config.validate()
-                return config
-            except Exception:
-                # If config corrupted, fallback to defaults
-                return Config()
-        return Config()
+                shutil.copyfile(self.config_path, self.config_path.with_suffix(".json.bak"))
+            except OSError:
+                pass
+            config = Config()
+            if isinstance(data, dict):
+                config.locked_mode = data.get("locked_mode") is True
+                if isinstance(data.get("unlock_requested_at"), str):
+                    config.unlock_requested_at = data["unlock_requested_at"]
+            return config
 
     def save(self, config: Optional[Config] = None) -> None:
         """Saves current or provided configuration to disk atomically."""

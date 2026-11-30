@@ -10,7 +10,6 @@ import logging
 import subprocess
 import threading
 import urllib.request
-from typing import Optional
 
 try:
     import winsound

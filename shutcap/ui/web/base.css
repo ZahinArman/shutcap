@@ -75,7 +75,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* ---- Type ------------------------------------------------------------------------- */
 .serif { font-family: var(--serif); font-weight: 500; letter-spacing: -.01em; }
 .title { font: 600 22px/1.15 var(--serif); letter-spacing: -.01em; }
-.subtle { color: var(--ink-2); }
 .caption { font-size: 11.5px; color: var(--ink-3); }
 .num { font-variant-numeric: tabular-nums; }
 
