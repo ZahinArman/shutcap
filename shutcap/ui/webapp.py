@@ -751,10 +751,16 @@ class WebUI:
         lost_since: Optional[float] = None  # Locked mode: when the service stopped answering
         while self._running:
             try:
+                # Locked mode: ask the service first, outside the lock, so a slow answer never
+                # blocks the window's own calls. call() has a deadline and raises RemoteError.
+                snap = core.scheduler.fetch() if isinstance(core, RemoteCore) else None
                 with core.lock:
                     if core.config.setup_complete or core.simulated:
                         core.apply_due_changes()
-                        core.scheduler.tick()
+                        if snap is None:
+                            core.scheduler.tick()
+                        else:
+                            core.scheduler.tick(snap)
                     now = core.clock.now()
                     status = core.scheduler.tonight_status(now)
                 lost_since = None
